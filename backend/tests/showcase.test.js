@@ -1,0 +1,48 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const mongoose = require('mongoose');
+const jwt = require('jsonwebtoken');
+const { MongoMemoryReplSet } = require('mongodb-memory-server');
+const { createApp } = require('../server');
+const User = require('../models/User');
+const Profile = require('../models/Profile');
+const { projectInput } = require('../validation');
+test('project input rejects unsafe media and preserves optional fields', () => {
+  assert.throws(() => projectInput({ title: 'Test', thumbnail: 'data:image/svg+xml;base64,aA==' }));
+  assert.throws(() => projectInput({ title: 'Test', videoUrl: 'javascript:alert(1)' }));
+  assert.throws(() => projectInput({ title: 'Test', thumbnail: 'x'.repeat(12001) }));
+  assert.equal(projectInput({ title: 'Test' }).videoUrl, '');
+});
+test('public showcase, authenticated append, multiple profile projects, and ownership isolation', async t => {
+  const db = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
+  await mongoose.connect(db.getUri()); await Profile.init();
+  const secret = 'showcase-test-secret-with-at-least-32-characters';
+  const server = createApp({ secret }).listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  t.after(async () => { await new Promise(resolve => server.close(resolve)); await mongoose.disconnect(); await db.stop(); });
+  const users = await User.create(['Publisher', 'Other'].map(name => ({ name, email: `${name}@example.test`, authProvider: 'google', isVerified: true })));
+  const tokens = users.map(u => jwt.sign({ userId: u.id, version: 0 }, secret, { subject: u.id, issuer: 'reconnect', audience: 'reconnect-web' }));
+  const request = async (path, token, body) => {
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/api${path}`, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    return { status: res.status, data: await res.json() };
+  };
+  const project = { title: 'Demo', description: 'A working demo', repoUrl: 'https://github.com/example/demo', liveUrl: 'https://example.test', videoUrl: 'https://youtube.com/watch?v=test', thumbnail: 'data:image/jpeg;base64,aGVsbG8=' };
+  assert.equal((await request('/projects')).status, 200);
+  assert.equal((await request('/projects', null, project)).status, 401);
+  const first = await request('/projects', tokens[0], { ...project, userId: users[1].id });
+  assert.equal(first.status, 201); assert.equal(first.data.userId, users[0].id);
+  const second = await request('/projects', tokens[0], { ...project, title: 'Second' });
+  assert.equal(second.status, 201); assert.equal(second.data.projects.length, 2);
+  assert.equal(await Profile.countDocuments({ userId: users[1]._id }), 0);
+  const publicProjects = (await request('/projects?limit=8')).data;
+  assert.equal(publicProjects.length, 2); assert.equal(publicProjects[0].title, 'Second'); assert.equal(publicProjects[0].builder.fullName, 'Publisher');
+  assert.equal(publicProjects[0].builder.userId, users[0].id); assert.equal(publicProjects[0].videoUrl, project.videoUrl);
+  const edited = await request('/profiles', tokens[0], { fullName: 'Publisher', projects: [{ ...project, title: 'Edited' }] });
+  assert.equal(edited.status, 200);
+  const persisted = (await request('/profiles/me', tokens[0])).data;
+  assert.equal(persisted.projects.length, 1); assert.equal(persisted.projects[0].thumbnail, project.thumbnail);
+  assert.equal((await request('/projects')).data[0].title, 'Edited');
+  await Profile.updateOne({ userId: users[0]._id }, { $set: { projects: Array.from({ length: 20 }, () => project) } });
+  assert.equal((await request('/projects', tokens[0], project)).status, 409);
+  assert.equal((await Profile.findOne({ userId: users[0]._id })).projects.length, 20);
+});

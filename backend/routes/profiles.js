@@ -37,11 +37,20 @@ function installProfiles(app, auth) {
       const projects = await Profile.aggregate([
         { $sort: { updatedAt: -1, _id: -1 } }, { $unwind: { path: '$projects', includeArrayIndex: 'projectIndex' } },
         { $skip: pagination.skip }, { $limit: pagination.limit },
-        { $project: { _id: 0, project: '$projects', builder: { profileId: '$_id', fullName: '$fullName' }, id: { $concat: [{ $toString: '$_id' }, ':', { $toString: '$projectIndex' }] } } },
+        { $project: { _id: 0, project: '$projects', builder: { userId: '$userId', profileId: '$_id', fullName: '$fullName' }, id: { $concat: [{ $toString: '$_id' }, ':', { $toString: '$projectIndex' }] } } },
       ]);
       cacheHeader(req, res).json(projects.map(p => ({ ...p.project, builder: p.builder, id: p.id })));
     }),
   );
+  app.post('/api/projects', auth, route(async (req, res) => {
+    const project = require('../validation').projectInput(req.body);
+    const profile = await Profile.findOneAndUpdate(
+      { userId: req.user._id, 'projects.19': { $exists: false } },
+      { $setOnInsert: { fullName: req.user.name, ...require('../utils/searchFields').searchFields({ fullName: req.user.name }) }, $push: { projects: { $each: [project], $position: 0 } } },
+      { upsert: true, returnDocument: 'after', runValidators: true, setDefaultsOnInsert: true }
+    ).lean();
+    res.status(201).json(normalizeProfile(profile));
+  }));
   app.get(
     "/api/colleges",
     route(async (req, res) => {

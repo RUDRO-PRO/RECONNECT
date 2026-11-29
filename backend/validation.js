@@ -56,6 +56,16 @@ function passwordInput(value) {
     bad("Password must have at least 8 characters and at most 72 UTF-8 bytes.");
   return value;
 }
+function projectInput(p) {
+  object(p, 'Project');
+  const thumbnail = text(p.thumbnail, 'Project thumbnail', 12000);
+  if (thumbnail.startsWith('data:') && !/^data:image\/(?:jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(thumbnail)) bad('Choose a JPEG or WebP thumbnail.');
+  return {
+    title: text(p.title, 'Project title', 120, true), description: text(p.description, 'Project summary', 3000),
+    techStack: list(p.techStack, 'Tech stack'), repoUrl: url(p.repoUrl, 'Repository URL'), liveUrl: url(p.liveUrl, 'Live URL'),
+    videoUrl: url(p.videoUrl, 'Video URL'), thumbnail: thumbnail.startsWith('data:') ? thumbnail : url(thumbnail, 'Thumbnail URL'),
+  };
+}
 function profileInput(body) {
   object(body);
   const result = { fullName: text(body.fullName, "Full name", 100, true) };
@@ -110,16 +120,7 @@ function profileInput(body) {
     (!Array.isArray(body.projects) || body.projects.length > 20)
   )
     bad("Provide at most 20 projects.");
-  result.projects = (body.projects ?? []).map((p) => {
-    object(p, "Project");
-    return {
-      title: text(p.title, "Project title", 120, true),
-      description: text(p.description, "Project description", 3000),
-      techStack: list(p.techStack, "Tech stack"),
-      liveUrl: url(p.liveUrl, "Live URL"),
-      repoUrl: url(p.repoUrl, "Repository URL"),
-    };
-  });
+  result.projects = (body.projects ?? []).map(projectInput);
   const h = body.hackathonAvailability;
   if (h !== undefined) {
     object(h, "Hackathon availability");
@@ -210,6 +211,7 @@ module.exports = {
   emailInput,
   passwordInput,
   profileInput,
+  projectInput,
   normalizeProfile,
   teamInput,
 };

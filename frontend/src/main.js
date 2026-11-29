@@ -132,6 +132,7 @@ function clearSession(persist = true) {
     "notifications",
     "remove-connection",
     "profile-dialog",
+    "project-publish-dialog",
     "team-dialog",
     "delete-dialog",
     "community-dialog",
@@ -434,7 +435,7 @@ async function loadContent() {
     path = (location.pathname.startsWith("/community/join/") || location.pathname === "/communities") ? "/projects" : location.pathname;
   $("content-view").innerHTML = '<p role="status">Loading…</p>';
   try {
-    const paged = ['/projects', '/hubs', '/calendar', '/mentorship'].includes(path);
+    const paged = ['/showcase', '/projects', '/hubs', '/calendar', '/mentorship'].includes(path);
     const contentApi = endpoint => api(`${endpoint}${endpoint.includes('?') ? '&' : '?'}page=${state.contentPageNumber || 1}`);
     const html = await contentPage(path, { api: paged ? contentApi : api, state, health: refreshHealth });
     if (version !== routeVersion) return;
@@ -497,7 +498,7 @@ async function renderRoute() {
       ? "match"
       : teams
         ? "teams"
-        : path === "/projects"
+        : ["/projects", "/showcase"].includes(path)
           ? "projects"
           : home || profileId
             ? "explore"
@@ -742,7 +743,7 @@ $("profile-form").onsubmit = async (event) => {
       ]),
     ),
   );
-  values.projects = [...document.querySelectorAll(".project-row")].map(
+  values.projects = [...event.target.querySelectorAll(".project-row")].map(
     (row) => {
       const p = Object.fromEntries(
         [...row.querySelectorAll("[data-field]")].map((el) => [
@@ -820,8 +821,11 @@ document.addEventListener("click", async (event) => {
     );
   const button = event.target.closest("[data-invite]");
   if (!button) return;
+  await connectBuilder(button);
+});
+async function connectBuilder(button) {
   if (button.dataset.incoming) return openNotifications();
-  if (!state.user) return openAuth();
+  if (!state.user) { const owner = button.dataset.invite; return openAuth(() => connectBuilder({ dataset: { invite: owner } })); }
   if (!state.profile) {
     toast("Publish your profile before connecting.");
     return openProfile();
@@ -838,6 +842,7 @@ document.addEventListener("click", async (event) => {
     renderTeams();
     void readiness.refreshProfile();
     toast("Invitation sent.");
+    if (location.pathname === "/showcase") void loadContent();
   } catch (error) {
     toast(error.message);
     button.disabled = false;
@@ -846,7 +851,7 @@ document.addEventListener("click", async (event) => {
       renderTeams();
     }
   }
-});
+}
 let notificationPage = 1;
 $('notification-list').insertAdjacentHTML('afterend', '<button id="notifications-more" hidden>Load older notifications</button>');
 $('notifications-more').onclick = async () => {
@@ -1349,5 +1354,37 @@ $('remove-connection-form').onsubmit = async event => {
     social.forgetConnection(other); $('remove-connection').close();
     await refreshNotifications(); toast('Connection removed.');
   } catch (error) { $('remove-connection-error').textContent = error.message; }
+  finally { button.disabled = false; }
+};
+
+// Project submissions append to the authenticated builder's profile atomically.
+document.body.insertAdjacentHTML('beforeend', `<dialog id="project-publish-dialog" class="editor-dialog" aria-labelledby="project-publish-title"><h2 id="project-publish-title">Publish Project</h2><form id="project-publish-form">${projectRow().replace('<button type="button" data-remove-row>Remove project</button>', '')}<p id="project-publish-error" role="alert"></p><button type="button" id="project-publish-cancel">Cancel</button><button type="submit">Publish Project</button></form></dialog>`);
+function openProjectPublisher() {
+  if (!state.user) return openAuth(openProjectPublisher);
+  $('project-publish-form').reset(); $('project-publish-error').textContent = ''; $('project-publish-dialog').showModal();
+}
+$('project-publish-cancel').onclick = () => $('project-publish-dialog').close();
+document.addEventListener('click', event => { if (event.target.closest('[data-publish-project]')) openProjectPublisher(); });
+document.addEventListener('error', event => { if (event.target.matches?.('[data-project-thumbnail]')) event.target.remove(); }, true);
+document.addEventListener('change', async event => {
+  if (!event.target.matches('[data-project-upload]') || !event.target.files[0]) return;
+  const token = state.token, input = event.target, row = input.closest('.project-row'); input.disabled = true;
+  const form = input.closest('form'), submit = form.querySelector('[type="submit"]') || form.querySelector('#publish');
+  form.dataset.thumbnailUploads = Number(form.dataset.thumbnailUploads || 0) + 1;
+  if (submit) submit.disabled = true;
+  try { const thumbnail = await compressPhoto(input.files[0], 480, 12000); if (row.isConnected && token === state.token) row.querySelector('[data-field="thumbnail"]').value = thumbnail; }
+  catch (error) { toast(error.message); }
+  finally { input.disabled = false; input.value = ''; form.dataset.thumbnailUploads = Math.max(0, Number(form.dataset.thumbnailUploads) - 1); if (submit) submit.disabled = Number(form.dataset.thumbnailUploads) > 0; }
+});
+$('project-publish-form').onsubmit = async event => {
+  event.preventDefault(); const token = state.token, button = event.target.querySelector('[type="submit"]'); button.disabled = true;
+  const project = Object.fromEntries([...event.target.querySelectorAll('[data-field]')].map(input => [input.dataset.field, input.value]));
+  project.techStack = csv(project.techStack);
+  try {
+    const profile = await send('/projects', project);
+    if (token !== state.token) return;
+    state.profile = profile; editorOwner = null; renderAccount(); renderViewedProfile();
+    $('project-publish-dialog').close(); toast('Project published.'); navigate('/showcase');
+  } catch (error) { $('project-publish-error').textContent = error.status === 409 ? 'You can publish up to 20 projects. Manage them in Edit Profile.' : error.message; }
   finally { button.disabled = false; }
 };

@@ -23,6 +23,8 @@ const project = new mongoose.Schema(
     techStack: { type: [String], default: [] },
     liveUrl: { type: String, default: "" },
     repoUrl: { type: String, default: "" },
+    videoUrl: { type: String, default: "" },
+    thumbnail: { type: String, maxlength: 12000, default: "" },
   },
   { _id: false },
 );

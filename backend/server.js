@@ -37,6 +37,7 @@ function createApp(options = {}) {
   app.use(
     cors(require("./config").corsOptions()),
   );
+  app.use("/api/profiles", express.json({ limit: "1mb" }));
   app.use(express.json({ limit: "256kb" }));
   app.use((req, res, next) => {
     req.body ??= {};
@@ -325,6 +326,7 @@ function createApp(options = {}) {
       "/my-teams",
       "/community/join/:inviteCode",
       "/projects",
+      "/showcase",
       "/communities",
       "/hubs",
       "/calendar",
