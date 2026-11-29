@@ -25,8 +25,8 @@ async function room(req) {
 async function connections(userId) {
   const accepted = await Invitation.find({ status: "accepted", $or: [{ senderId: userId }, { receiverId: userId }] }).select("senderId receiverId").limit(300).lean();
   const ids = accepted.map(i => String(i.senderId) === String(userId) ? i.receiverId : i.senderId);
-  const [users, profiles] = await Promise.all([User.find({ _id: { $in: ids } }).select("name email thumbnail").lean(), Profile.find({ userId: { $in: ids } }).select("userId headline skills").lean()]);
-  return users.map(u => { const p = profiles.find(p => String(p.userId) === String(u._id)); return { id: String(u._id), name: u.name, email: u.email, avatar: u.thumbnail || "", headline: p?.headline || "", skills: p?.skills || [] }; });
+  const [users, profiles] = await Promise.all([User.find({ _id: { $in: ids } }).select("name email thumbnail").lean(), Profile.find({ userId: { $in: ids } }).select("userId headline roleTag skills").lean()]);
+  return users.map(u => { const p = profiles.find(p => String(p.userId) === String(u._id)); return { id: String(u._id), name: u.name, email: u.email, avatar: u.thumbnail || "", profileId: p ? String(p._id) : null, headline: p?.headline || p?.roleTag || "", skills: p?.skills || [] }; });
 }
 async function conversations(userId, people) {
   if (!people.length) return [];

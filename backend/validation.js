@@ -78,15 +78,14 @@ function profileInput(body) {
   } else result.avatar = url(photo, "Profile photo");
   result.about = text(body.about, "About", 5000);
   result.proofOfWork = text(body.proofOfWork, "Proof of work", 1500);
-  for (const key of ["resumeUrl", "githubUrl", "portfolioUrl"])
-    result[key] = url(body[key], key);
-  if (
-    result.githubUrl &&
-    !["github.com", "www.github.com"].includes(
-      new URL(result.githubUrl).hostname,
-    )
-  )
-    bad("GitHub URL must use github.com.");
+  for (const key of ['resumeUrl', 'portfolioUrl']) result[key] = url(body[key], key);
+  try {
+    const { identity } = require('./utils/proofOfWork');
+    result.githubUrl = identity(text(body.githubUrl, 'GitHub', 2048), 'github');
+    result.leetcodeUrl = identity(text(body.leetcodeUrl, 'LeetCode', 2048), 'leetcode');
+  } catch { bad('Provide a valid GitHub or LeetCode username/profile URL.'); }
+  result.linkedinUrl = url(body.linkedinUrl, 'LinkedIn');
+  if (result.linkedinUrl && (!['linkedin.com', 'www.linkedin.com'].includes(new URL(result.linkedinUrl).hostname) || !/^\/in\/[^/]+\/?$/.test(new URL(result.linkedinUrl).pathname))) bad('Provide a linkedin.com/in/ profile URL.');
   const college = object(body.college ?? {}, "Education");
   result.college = {};
   for (const key of ["institution", "degree", "department"])
@@ -154,6 +153,7 @@ function normalizeProfile(p) {
   if (!p) return null;
   return {
     ...p,
+    proofVerification: require('./utils/proofOfWork').currentProof(p),
     headline: p.headline || p.roleTag || "",
     skills: (p.skills || []).map((s) =>
       typeof s === "string" ? { name: s, category: "", proficiency: "" } : s,

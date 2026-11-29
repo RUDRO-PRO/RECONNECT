@@ -30,8 +30,12 @@ test('removal persists, replies stay in their conversation, and ideation require
     const response = await fetch(`http://127.0.0.1:${server.address().port}/api${path}`, { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokens[user]}` }, ...(body ? { body: JSON.stringify(body) } : {}) });
     return { status: response.status, data: await response.json() };
   };
+  const publicProfile = await require('../models/Profile').create({ userId: users[1]._id, fullName: 'Builder B', headline: 'Frontend Engineer' });
   const pairKey = [users[0].id, users[1].id].sort().join(':');
   await Invitation.create({ senderId: users[0]._id, receiverId: users[1]._id, pairKey, status: 'accepted' });
+  const connection = (await request('/connections')).data[0];
+  assert.equal(connection.id, users[1].id); assert.equal(connection.profileId, publicProfile.id);
+  assert.equal(connection.headline, 'Frontend Engineer');
   const message = await request(`/messages/${users[1].id}`, 0, { text: 'Original' });
   const reply = await request(`/messages/${users[0].id}`, 1, { text: 'Reply', replyToId: message.data._id });
   assert.equal(reply.status, 201); assert.equal(reply.data.replyTo.text, 'Original');

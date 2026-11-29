@@ -1,3 +1,4 @@
+import { connectionPage, connectionRow } from './connections.js';
 import "./pwa.js";
 import { createApiClient, createRequest } from "./apiClient.js";
 import { createPoller, debounce } from "./poller.js";
@@ -19,6 +20,7 @@ import {
   publicProfile,
   skillRow,
   projectRow,
+  squadRing,
   inviteButton,
 } from "./ui.js";
 const TOKEN_KEY = "reconnect_token";
@@ -57,6 +59,7 @@ const state = {
 };
 let communitySuggestionsPending = false;
 let connectionRevision = 0;
+let connectionPeople = [], connectionPageNumber = 1;
 let requestVersion = 0,
   routeVersion = 0,
   teamVersion = 0,
@@ -95,6 +98,8 @@ function renderAccount() {
 
   $("create-profile").hidden = !state.user;
   $("connections-section").hidden = location.pathname !== "/connections";
+  $("connections-tools").hidden = !state.user;
+  $("connections-pagination").hidden = !state.user || connectionPeople.length === 0;
   if (!state.user) $("connections").innerHTML = '<button data-auth-open>Sign in to see your connections</button>';
   $("my-teams-label").hidden = !state.user;
   const name = state.profile?.fullName || state.user?.name;
@@ -111,6 +116,7 @@ function renderAccount() {
     : "Create Profile";
 }
 function clearSession(persist = true) {
+  connectionPeople = []; connectionPageNumber = 1; $("connections-search").value = "";
   api.clear();
   social.reset();
   readiness.reset();
@@ -687,6 +693,8 @@ function openProfile() {
       "proofOfWork",
       "resumeUrl",
       "githubUrl",
+      "linkedinUrl",
+      "leetcodeUrl",
       "portfolioUrl",
     ])
       form.elements[key].value = p[key] || "";
@@ -884,6 +892,20 @@ function renderNotifications() {
         .join("")
     : '<p class="muted">No notifications yet. Invitations will appear here.</p>';
 }
+function renderConnections() {
+  const result = connectionPage(connectionPeople, $('connections-search').value, connectionPageNumber);
+  connectionPageNumber = result.page;
+  const html = result.items.map(connectionRow).join('') || `<p class="muted">${connectionPeople.length ? 'No matching connections. Try another search.' : 'Accepted connections will appear here.'}</p>`;
+  if ($('connections').innerHTML !== html) $('connections').innerHTML = html;
+  $('connections-count').textContent = `${result.total} of ${connectionPeople.length} connections`;
+  $('connections-page').textContent = `Page ${result.page} of ${result.pages}`;
+  $('connections-prev').disabled = result.page === 1;
+  $('connections-next').disabled = result.page === result.pages;
+  $('connections-pagination').hidden = !state.user || result.total === 0;
+}
+$('connections-search').oninput = () => { connectionPageNumber = 1; renderConnections(); };
+$('connections-prev').onclick = () => { connectionPageNumber--; renderConnections(); };
+$('connections-next').onclick = () => { connectionPageNumber++; renderConnections(); };
 async function refreshNotifications() {
   if (!state.user || polling) return;
   polling = true;
@@ -901,14 +923,8 @@ async function refreshNotifications() {
     renderViewedProfile();
     $("notification-status").textContent =
       "";
-    $("connections").innerHTML = connections.length
-      ? connections
-          .map(
-            (c) =>
-              `<article class="card"><h3>${escape(c.name)}</h3><p>${escape(c.headline || "Plan your next build together.")}</p><button data-message="${escape(c.id)}">Message</button><button data-remove-connection="${escape(c.id)}">Remove Connection</button><a href="mailto:${escape(encodeURIComponent(c.email))}">${escape(c.email)}</a></article>`,
-          )
-          .join("")
-      : '<p class="muted">Accepted connections will appear here.</p>';
+    connectionPeople = connections;
+    renderConnections();
   } catch (error) {
     $("notification-status").textContent =
       `Could not refresh: ${error.message}`;
@@ -975,7 +991,7 @@ function renderTeams() {
             ([t.ownerId, t.creatorId, ...(t.members || []).map(m => m.userId)].map(String).includes(state.user?.id)
               ? `<button class="team-workspace-title" data-open-workspace="${escape(t._id)}">${escape(t.name)}</button>`
               : escape(t.name)) +
-            "</h3>" + teamControls(t, state) + "<p>" +
+            "</h3>" + squadRing(t.squadBalance) + teamControls(t, state) + "<p>" +
             escape(t.description) +
             "</p>" +
             tags(t.domains || []) +
@@ -1333,12 +1349,14 @@ if (communityInviteCode) {
 }
 
 // Removal reasons stay on the server-side connection record.
-document.body.insertAdjacentHTML('beforeend', `<dialog id="remove-connection"><h2>Remove Connection</h2><form id="remove-connection-form"><label>Reason<select name="reason" required><option value="">Choose a reason</option>${['No longer collaborating', 'Not a good fit', 'Unwanted contact', 'Other'].map(r => `<option>${r}</option>`).join('')}</select></label><label>Optional note<textarea name="note" maxlength="1000"></textarea></label><p id="remove-connection-error" role="alert"></p><button type="button" id="cancel-remove-connection">Cancel</button><button type="submit">Remove Connection</button></form></dialog>`);
+document.body.insertAdjacentHTML('beforeend', `<dialog id="remove-connection" aria-labelledby="remove-connection-title" aria-describedby="remove-connection-prompt"><h2 id="remove-connection-title">Remove Connection</h2><p id="remove-connection-prompt"></p><form id="remove-connection-form"><label>Reason<select name="reason" required><option value="">Choose a reason</option>${['No longer collaborating', 'Not a good fit', 'Unwanted contact', 'Other'].map(r => `<option>${r}</option>`).join('')}</select></label><label>Optional note<textarea name="note" maxlength="1000"></textarea></label><p id="remove-connection-error" role="alert"></p><button type="button" id="cancel-remove-connection">Cancel</button><button type="submit">Confirm</button></form></dialog>`);
 let removingConnection = null;
 $('cancel-remove-connection').onclick = () => $('remove-connection').close();
 document.addEventListener('click', event => {
   const button = event.target.closest('[data-remove-connection]'); if (!button || !state.user) return;
-  removingConnection = button.dataset.removeConnection;
+  const person = connectionPeople.find(p => p.id === button.dataset.removeConnection); if (!person) return;
+  removingConnection = person.id;
+  $('remove-connection-prompt').textContent = `Are you sure you want to remove ${person.name} from your connections?`;
   $('remove-connection-form').reset(); $('remove-connection-error').textContent = ''; $('remove-connection').showModal();
 });
 $('remove-connection-form').onsubmit = async event => {
@@ -1349,7 +1367,7 @@ $('remove-connection-form').onsubmit = async event => {
     if (token !== state.token) return;
     ++connectionRevision;
     for (const invitation of state.invitations) if (invitation.senderId === other || invitation.receiverId === other) invitation.status = 'removed';
-    document.querySelector(`[data-remove-connection="${other}"]`)?.closest('article').remove();
+    connectionPeople = connectionPeople.filter(p => p.id !== other); renderConnections();
     renderProfiles(); renderViewedProfile();
     social.forgetConnection(other); $('remove-connection').close();
     await refreshNotifications(); toast('Connection removed.');
@@ -1388,3 +1406,17 @@ $('project-publish-form').onsubmit = async event => {
   } catch (error) { $('project-publish-error').textContent = error.status === 409 ? 'You can publish up to 20 projects. Manage them in Edit Profile.' : error.message; }
   finally { button.disabled = false; }
 };
+
+document.addEventListener('click', async event => {
+  const button = event.target.closest('[data-verify-proof]'); if (!button || !state.user || !state.profile) return;
+  const token = state.token; button.disabled = true; button.textContent = 'Checking public work…';
+  try {
+    const proof = await send('/verification/proof-of-work');
+    if (token !== state.token) return;
+    state.profile.proofVerification = proof;
+    if (state.viewProfile?.userId === state.user.id) state.viewProfile.proofVerification = proof;
+    renderAccount(); renderViewedProfile(); await readiness.refreshProfile(); await loadProfiles();
+    toast(proof.verified ? 'Public evidence checked. Role assessment saved.' : proof.summary);
+  } catch (error) { toast(error.message + (error.retryAfter ? ` Retry in ${error.retryAfter} seconds.` : '')); }
+  finally { button.disabled = false; button.textContent = 'Verify public work'; }
+});

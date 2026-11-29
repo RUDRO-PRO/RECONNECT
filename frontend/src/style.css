@@ -1887,3 +1887,25 @@ footer { padding-bottom: max(24px, env(safe-area-inset-bottom, 0px)); }
 @media (max-width: 1050px) { .project-showcase { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .project-showcase { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 480px) { .project-showcase { grid-template-columns: 1fr; } }
+
+.proof-badge { border: 1px solid var(--ink); padding: 10px; margin: 10px 0; font-size: 12px; overflow-wrap: anywhere; }
+.proof-badge p { margin: 6px 0; }
+.squad-balance { display: flex; gap: 14px; align-items: center; margin: 14px 0; font-size: 12px; }
+.squad-ring { width: 68px; height: 68px; flex: 0 0 68px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--ink) var(--score), var(--line) 0); }
+.squad-ring strong { width: 56px; height: 56px; display: grid; place-items: center; border-radius: 50%; background: var(--surface); color: var(--ink); font-size: 22px; }
+
+/* My Connection: compact, bounded pages without changing shared visual tokens. */
+#connections-tools { display: flex; align-items: end; gap: 20px; margin: 24px 0 12px; }
+#connections-tools label { flex: 1; max-width: 480px; }
+#connections-tools[hidden], #connections-pagination[hidden] { display: none; }
+#connections.connection-list { display: grid; grid-template-columns: 1fr; gap: 0; border-top: 1px solid var(--ink); margin-top: 12px; }
+#connections .connection-row { display: flex; align-items: center; gap: 16px; padding: 18px 4px; border-bottom: 1px solid var(--line); }
+#connections .connection-identity { flex: 1; min-width: 0; }
+#connections .connection-identity h2 { font-size: 17px; margin: 0 0 4px; }
+#connections .connection-identity p { margin: 0 0 4px; font-size: 13px; color: var(--muted); }
+#connections .connection-identity a { font-size: 12px; overflow-wrap: anywhere; }
+#connections .connection-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#connections .connection-actions button, #connections .connection-profile { font-size: 12px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 0; }
+#connections .connection-actions [data-message] { background: var(--ink); color: var(--surface); }
+#connections-pagination { justify-content: center; gap: 16px; margin-top: 20px; padding: 12px 0; }
+@media (max-width: 760px) { #connections .connection-row { flex-wrap: wrap; } #connections .connection-actions { width: 100%; } #connections-tools { display: block; } }

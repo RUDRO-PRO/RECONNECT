@@ -1,13 +1,13 @@
 import { installReplies, replyMarkup } from './replies.js';
 import { mergeMessages, cursorQuery } from "./messages.js";
-import { $, escape, avatar, safeUrl } from './ui.js';
+import { $, escape, avatar, safeUrl, squadRing } from './ui.js';
 import { compressPhoto } from './photo.js';
 const stages = ['Ideation', 'Architecture & Design', 'Building MVP', 'Testing & Polish', 'Pitch Ready'];
 const mediaUrl = value => /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(value || '') ? value : safeUrl(value);
 export function installTeamWorkspace({ state, api, send, openAuth, toast, onActivity = () => {} }) {
   document.body.insertAdjacentHTML('beforeend', `<dialog id="workspace" class="workspace" aria-labelledby="workspace-title">
     <header class="dialog-heading"><div><p class="eyebrow">HACKATHON WAR ROOM</p><h2 id="workspace-title">Team workspace</h2><p id="workspace-event" class="muted"></p></div><button id="workspace-close" aria-label="Close workspace">×</button></header>
-    <div id="workspace-members" class="workspace-members"></div>
+    <div id="workspace-balance"></div><div id="workspace-members" class="workspace-members"></div>
     <nav class="workspace-tabs" aria-label="Workspace sections"><button data-work-tab="chat" aria-pressed="true">Discussion</button><button data-work-tab="progress" aria-pressed="false">Project progress</button><button data-work-tab="assets" aria-pressed="false">Photos & assets</button></nav>
     <p id="workspace-status" role="status"></p>
     <section id="workspace-chat"><div id="workspace-feed" class="message-feed" role="log" aria-label="Team discussion"></div>
@@ -33,6 +33,7 @@ export function installTeamWorkspace({ state, api, send, openAuth, toast, onActi
     workspace.assets = (workspace.assets || []).map(a => ({ ...a, imageUrl: a.imageUrl || assetImages.get(a._id) || "" }));
     $('workspace-title').textContent = workspace.name; $('workspace-event').textContent = workspace.hackathonName || workspace.event;
     { const html = workspace.members.map(m => `<button type="button" class="workspace-member" data-message="${escape(String(m.userId))}">${avatar(m)}<span>${escape(m.name || 'Former member')}<small>${escape(m.role || 'Member')}</small></span></button>`).join(''); if ($('workspace-members').innerHTML !== html) $('workspace-members').innerHTML = html; }
+    $('workspace-balance').innerHTML = squadRing(workspace.squadBalance);
     renderFeed();
     { const html = stages.map((s, i) => `<button data-work-stage="${i}" aria-pressed="${workspace.projectState === s}" class="${i <= stages.indexOf(workspace.projectState) ? 'reached' : ''}"><span>${i + 1}</span>${escape(s)}</button>`).join(''); if ($('workspace-stages').innerHTML !== html) $('workspace-stages').innerHTML = html; }
     $('workspace-bar').style.width = `${workspace.progressPercent}%`; $('workspace-percent').textContent = `${workspace.progressPercent}% complete · ${workspace.projectState}`;
@@ -62,8 +63,9 @@ export function installTeamWorkspace({ state, api, send, openAuth, toast, onActi
   function schedule() { onActivity(); }
   async function refreshMessages() {
     const version = epoch, token = state.token;
-    const messages = await api(`/teams/${teamId}/messages${cursorQuery(chatCursor)}`);
+    const [messages, balance] = await Promise.all([api(`/teams/${teamId}/messages${cursorQuery(chatCursor)}`), api(`/teams/${teamId}/balance`)]);
     if (!current(version, token) || !workspace) return;
+    workspace.squadBalance = balance; $('workspace-balance').innerHTML = squadRing(balance);
     workspace.messages = mergeMessages(workspace.messages, messages);
     if (messages.length) chatCursor = messages.at(-1);
     renderFeed();
@@ -72,7 +74,7 @@ export function installTeamWorkspace({ state, api, send, openAuth, toast, onActi
     if (!state.user) return openAuth(() => open(id));
     ++epoch; $("dm-dialog")?.close(); $("room-dialog")?.close(); teamId = id; chatCursor = null; assetImages = new Map(); workspace = null; pending = []; goalDirty = false;
     $('workspace-title').textContent = 'Team workspace'; $('workspace-status').textContent = 'Loading your team…';
-    for (const id of ['workspace-members', 'workspace-feed', 'workspace-stages', 'workspace-milestones', 'workspace-gallery']) $(id).replaceChildren();
+    for (const id of ['workspace-balance', 'workspace-members', 'workspace-feed', 'workspace-stages', 'workspace-milestones', 'workspace-gallery']) $(id).replaceChildren();
     $('workspace-goal').reset(); $('workspace-compose').reset(); $('workspace-upload').reset(); $('workspace-task').reset();
     $('workspace-ai-result').replaceChildren(); $('workspace-ai-status').textContent = ''; $('workspace-apply-ai').hidden = true;
     selectTab('chat'); if (!$('workspace').open) $('workspace').showModal(); await refresh(); if (workspace) { $('workspace-ideation').elements.idea.value = workspace.description || ''; $('workspace-ideation').elements.stack.value = (workspace.techStack || []).join(', '); } schedule();

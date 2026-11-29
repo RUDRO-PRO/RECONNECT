@@ -22,8 +22,12 @@ async function member(req, full = false) {
   return team;
 }
 function installTeamWorkspace(app, auth, options = {}) {
+  app.get('/api/teams/:teamId/balance', auth, route(async (req, res) => {
+    const [team] = await require('../utils/squadBalance').withScores([await member(req, true)]);
+    res.json(team.squadBalance);
+  }));
   app.get('/api/teams/:teamId/workspace', auth, route(async (req, res) => {
-    const team = await member(req, true);
+    const [team] = await require('../utils/squadBalance').withScores([await member(req, true)]);
     const members = [...(team.members || [])];
     for (const lead of [team.ownerId, team.creatorId].filter(Boolean)) if (!members.some(m => String(m.userId) === String(lead))) members.unshift({ userId: lead, role: 'Lead' });
     const [users, messages] = await Promise.all([

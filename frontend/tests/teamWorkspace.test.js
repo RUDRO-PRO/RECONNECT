@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
-import { escape } from '../src/ui.js';
+import { escape, squadRing } from '../src/ui.js';
 test('workspace sends optimistically, reconciles polling, preserves drafts, and cleans up polling', async () => {
   const elements = new Map(), timers = new Map(), listeners = new Map(); let timerId = 0, resolveSend; const sent = [];
   const $ = id => {
@@ -18,7 +18,7 @@ test('workspace sends optimistically, reconciles polling, preserves drafts, and 
   const document = { hidden: false, body: { insertAdjacentHTML() {} }, querySelector: () => ({ setAttribute() {} }), addEventListener: (name, fn) => listeners.set(name, fn) };
   const state = { user: { id: 'me', name: 'Builder' }, token: 'token' };
   const result = { name: 'Khichuri', event: 'Hackathon', members: [{ name: 'Builder' }], messages: [], milestones: [], assets: [], projectState: 'Ideation', progressPercent: 0 };
-  const context = vm.createContext({ $, document, replyMarkup, installReplies: () => ({ get: () => ({}), clear() {} }), mergeMessages, cursorQuery, escape, avatar: () => '', safeUrl: () => '', crypto: { randomUUID: () => 'client-1' }, setTimeout: (fn, delay) => { timers.set(++timerId, { fn, delay }); return timerId; }, clearTimeout: id => timers.delete(id) });
+  const context = vm.createContext({ $, document, squadRing, replyMarkup, installReplies: () => ({ get: () => ({}), clear() {} }), mergeMessages, cursorQuery, escape, avatar: () => '', safeUrl: () => '', crypto: { randomUUID: () => 'client-1' }, setTimeout: (fn, delay) => { timers.set(++timerId, { fn, delay }); return timerId; }, clearTimeout: id => timers.delete(id) });
   const source = readFileSync(new URL('../src/teamWorkspace.js', import.meta.url), 'utf8').replace(/^import .*;\r?\n/gm, '').replace('export function', 'function');
   vm.runInContext(source, context);
   const ui = context.installTeamWorkspace({ state, api: async path => structuredClone(path.includes('/messages') ? result.messages : result), send: (path, body, method) => { sent.push({ path, body, method }); return new Promise(resolve => { resolveSend = resolve; }); }, toast() {} });

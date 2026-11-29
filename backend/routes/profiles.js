@@ -1,3 +1,4 @@
+const { withScores } = require('../utils/squadBalance');
 const { page } = require("../utils/pagination");
 const { publicCache, cacheHeader } = require("../utils/readCache");
 const { words } = require("../utils/searchFields");
@@ -86,7 +87,7 @@ function installProfiles(app, auth) {
       const teams = await Team.find({ _id: { $in: user.savedTeams || [] } })
         .sort({ createdAt: -1 }).limit(300)
         .lean();
-      res.json(teams);
+      res.json(await withScores(teams));
     }),
   );
   app.post(
@@ -236,7 +237,7 @@ function installProfiles(app, auth) {
         .select("userId fullName")
         .lean();
       res.json(
-        teams.flatMap((t) => {
+        await withScores(teams.flatMap((t) => {
           const owner = profiles.find(
             (p) => String(p.userId) === String(t.ownerId),
           );
@@ -248,7 +249,7 @@ function installProfiles(app, auth) {
                 },
               ]
             : [];
-        }),
+        })),
       );
     }),
   );
@@ -257,9 +258,9 @@ function installProfiles(app, auth) {
     auth,
     route(async (req, res) =>
       res.json(
-        await Team.find({ $or: [{ ownerId: req.user._id }, { creatorId: req.user._id }, { "members.userId": req.user._id }] })
+        await withScores(await Team.find({ $or: [{ ownerId: req.user._id }, { creatorId: req.user._id }, { "members.userId": req.user._id }] })
           .sort({ createdAt: -1 }).limit(300)
-          .lean(),
+          .lean()),
       ),
     ),
   );

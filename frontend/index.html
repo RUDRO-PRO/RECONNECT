@@ -186,7 +186,9 @@
           <p class="muted">
             Your circle of connected builders. Message or manage your connections here.
           </p>
-          <div id="connections" class="cards"></div>
+          <div id="connections-tools"><label>Find a connection<input id="connections-search" type="search" placeholder="Search name, role or email" maxlength="200"></label><p id="connections-count" role="status"></p></div>
+          <div id="connections" class="connection-list"></div>
+          <nav id="connections-pagination" aria-label="Connection pages"><button id="connections-prev">Previous</button><span id="connections-page"></span><button id="connections-next">Next</button></nav>
         </section>
     <main id="public-view" class="section" hidden aria-live="polite"></main>
     <main id="teams-view" class="section" hidden>
@@ -465,19 +467,21 @@
           /></label>
           <div class="form-row">
             <label
-              >GitHub URL<input
+              >GitHub username or URL<input
                 name="githubUrl"
-                type="url"
+                type="text"
                 maxlength="2048"
                 placeholder="https://github.com/you" /></label
             ><label
-              >Portfolio / LeetCode URL<input
+              >Portfolio URL<input
                 name="portfolioUrl"
                 type="url"
                 maxlength="2048"
             /></label>
           </div>
         </fieldset>
+        <div class="form-row"><label>LinkedIn profile URL<input name="linkedinUrl" type="url" maxlength="2048" placeholder="https://linkedin.com/in/you"></label><label>LeetCode username or URL<input name="leetcodeUrl" maxlength="2048" placeholder="username or https://leetcode.com/u/you"></label></div>
+        <p class="muted">Save your profile, then use Verify public work on your profile. Linked account ownership is not confirmed.</p>
         <p id="profile-error" class="error" role="alert"></p>
         <div class="dialog-footer">
           <button type="button" data-close="profile-dialog">Cancel</button

@@ -34,7 +34,7 @@ export function createRequest(getToken, clearSession, fetcher = fetch) {
   return async (path, options = {}) => {
     const token = getToken();
     const response = await fetcher(`/api${path}`, {
-      signal: AbortSignal.timeout(path === '/match' || path === '/communities/suggestions' ? 55000 : 30000),
+      signal: AbortSignal.timeout(path === '/match' || path === '/communities/suggestions' || path === '/verification/proof-of-work' ? 55000 : 30000),
       ...options,
       headers: {
         'Content-Type': 'application/json',

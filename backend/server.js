@@ -134,6 +134,7 @@ function createApp(options = {}) {
   );
   const { auth } = installAuth(app, options);
   installProfiles(app, auth);
+  require("./routes/verification").installVerification(app, auth, options);
   require("./routes/communities").installCommunities(app, auth, { providers: options.matchProviders });
   require("./routes/social").installSocial(app, auth, options);
   app.get(
