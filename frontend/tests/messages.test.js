@@ -1,3 +1,4 @@
+import { replyMarkup } from '../src/replies.js';
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mergeMessages, cursorQuery } from "../src/messages.js";
@@ -32,6 +33,7 @@ test("chat restores cached history, renders before POST resolves, and rolls back
   const cache = new Map([["reconnect_messages_me", JSON.stringify({ people: [peer], threads: { peer: [old] }, selected: "peer" })]]);
   const state = { user: { id: "me" }, token: "token" };
   const context = vm.createContext({
+    replyMarkup, installReplies: () => ({ get: () => ({}), clear() {} }),
     installTeamWorkspace: () => ({ reset() {}, activePoll() { return null; } }),
     $, mergeMessages, cursorQuery, debounce: fn => fn, escape: String, avatar: () => "", crypto: { randomUUID: () => "temporary" },
     localStorage: { getItem: key => cache.get(key), setItem: (key, value) => cache.set(key, value) },

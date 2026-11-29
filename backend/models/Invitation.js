@@ -16,9 +16,10 @@ module.exports = mongoose.model(
     pairKey: { type: String, required: true, unique: true },
     status: {
       type: String,
-      enum: ["pending", "accepted", "rejected"],
+      enum: ["pending", "accepted", "rejected", "removed"],
       default: "pending",
     },
+    removal: { reason: String, note: { type: String, maxlength: 1000 }, removedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" }, removedAt: Date },
     createdAt: { type: Date, default: Date.now },
   }),
 );

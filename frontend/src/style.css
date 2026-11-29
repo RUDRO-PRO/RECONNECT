@@ -1861,3 +1861,15 @@ footer { padding-bottom: max(24px, env(safe-area-inset-bottom, 0px)); }
   .site-header .nav-links.mobile-open { top: calc(80px + env(safe-area-inset-top, 0px)); padding-bottom: max(24px, env(safe-area-inset-bottom, 0px)); }
   input, select, textarea { font-size: 16px; }
 }
+
+/* Keep workspace controls in normal flow: sticky heading and tabs overlapped on small screens. */
+.workspace > .dialog-heading, .workspace .workspace-tabs { position: relative; top: auto; z-index: auto; }
+.workspace .workspace-tabs { margin: 0; max-width: none; }
+.workspace-member { text-align: left; }
+.message-feed [data-message-id] { touch-action: pan-x pinch-zoom; }
+.message-reply { padding: 3px 8px; font-size: 12px; opacity: .7; }
+.message-reply:hover, .message-reply:focus-visible { opacity: 1; }
+.reply-preview, .message-quote { border-left: 2px solid var(--ink); padding: 8px 12px; margin: 8px 0; overflow-wrap: anywhere; }
+.reply-preview { display: flex; justify-content: space-between; gap: 12px; }
+.reply-preview[hidden] { display: none; }
+#workspace-ai-result { overflow-wrap: anywhere; }

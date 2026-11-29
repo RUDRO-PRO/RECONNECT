@@ -41,7 +41,7 @@ export function inviteButton(userId, state) {
     ? "Your profile"
     : i?.status === "accepted"
       ? "Connected ✓"
-      : i?.status === "rejected"
+      : i?.status === "removed" ? "Connection removed" : i?.status === "rejected"
         ? "Invitation declined"
         : i
           ? incoming

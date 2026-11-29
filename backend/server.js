@@ -134,7 +134,7 @@ function createApp(options = {}) {
   const { auth } = installAuth(app, options);
   installProfiles(app, auth);
   require("./routes/communities").installCommunities(app, auth, { providers: options.matchProviders });
-  require("./routes/social").installSocial(app, auth);
+  require("./routes/social").installSocial(app, auth, options);
   app.get(
     "/api/invitations",
     auth,
@@ -321,6 +321,7 @@ function createApp(options = {}) {
       "/profile/:id",
       "/teams",
       "/saved-teams",
+      "/connections",
       "/my-teams",
       "/community/join/:inviteCode",
       "/projects",

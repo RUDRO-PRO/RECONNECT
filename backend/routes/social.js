@@ -38,9 +38,19 @@ async function conversations(userId, people) {
   const last = new Map(latest.map(m => [m._id, m])), counts = new Map(unread.map(m => [String(m._id), m.count]));
   return people.map(p => { const message = last.get(pair(userId, p.id)); return { ...p, latestMessage: message?.text?.slice(0, 160) || '', updatedAt: message?.createdAt, unread: counts.get(p.id) || 0 }; }).sort((a, b) => (+new Date(b.updatedAt || 0)) - (+new Date(a.updatedAt || 0)) || a.id.localeCompare(b.id));
 }
-function installSocial(app, auth) {
-  require("./teamWorkspace").installTeamWorkspace(app, auth);
+function installSocial(app, auth, options = {}) {
+  require("./teamWorkspace").installTeamWorkspace(app, auth, options);
   app.use(["/api/messages", "/api/connections"], auth);
+  app.delete('/api/connections/:otherUserId', route(async (req, res) => {
+    const other = id(req.params.otherUserId);
+    if (!['No longer collaborating', 'Not a good fit', 'Unwanted contact', 'Other'].includes(req.body.reason)) bad('Choose a valid removal reason.');
+    const note = text(req.body.note, 'Removal note', 1000);
+    const result = await Invitation.updateOne({ pairKey: pair(req.user._id, other), status: 'accepted' }, { $set: {
+      status: 'removed', removal: { reason: req.body.reason, note, removedBy: req.user._id, removedAt: new Date() }
+    } }, { runValidators: true });
+    if (!result.matchedCount) fail(404, 'Connection not found.');
+    res.json({ success: true });
+  }));
   app.get("/api/connections", route(async (req, res) => res.json(await connections(req.user._id))));
   app.get(['/api/messages', '/api/messages/conversations'], route(async (req, res) => {
     const people = await connections(req.user._id), pagination = page(req.query);
@@ -72,7 +82,8 @@ function installSocial(app, auth) {
   app.post(["/api/messages", "/api/messages/:otherUserId"], route(async (req, res) => {
     // Both APIs use User IDs, never public Profile IDs.
     const other = id(req.params.otherUserId || req.body.recipientId); await connected(req.user._id, other);
-    res.status(201).json(await DirectMessage.create({ conversationKey: pair(req.user._id, other), senderId: req.user._id, recipientId: other, text: text(req.body.text, "Message", 5000, true), clientMessageId: text(req.body.clientMessageId, "Client message ID", 100) || undefined }));
+    const replyTo = await require('../utils/messageReply').resolveReply(DirectMessage, req.body.replyToId, { conversationKey: pair(req.user._id, other) });
+    res.status(201).json(await DirectMessage.create({ replyTo, conversationKey: pair(req.user._id, other), senderId: req.user._id, recipientId: other, text: text(req.body.text, "Message", 5000, true), clientMessageId: text(req.body.clientMessageId, "Client message ID", 100) || undefined }));
   }));
   app.get("/api/communities/:id", auth, route(async (req, res) => {
     const c = await room(req);
@@ -93,7 +104,8 @@ function installSocial(app, auth) {
     const imageUrl = text(req.body.imageUrl, "Image", 120000);
     if (imageUrl && !/^data:image\/(?:jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(imageUrl)) bad("Attach a compressed JPEG or WebP image.");
     if (!message && !imageUrl) bad("Write a message or attach an image.");
-    const saved = await CommunityMessage.create({ communityId: req.params.id, senderId: req.user._id, text: message, imageUrl });
+    const replyTo = await require('../utils/messageReply').resolveReply(CommunityMessage, req.body.replyToId, { communityId: req.params.id });
+    const saved = await CommunityMessage.create({ replyTo, communityId: req.params.id, senderId: req.user._id, text: message, imageUrl });
     await saved.populate("senderId", "name");
     res.status(201).json(saved);
   }));

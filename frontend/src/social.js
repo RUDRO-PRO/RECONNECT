@@ -1,3 +1,4 @@
+import { installReplies, replyMarkup } from './replies.js';
 import { debounce } from "./poller.js";
 import { cursorQuery } from "./messages.js";
 import { installTeamWorkspace } from "./teamWorkspace.js";
@@ -15,6 +16,8 @@ export function installSocialUI({ state, api, send, openAuth, toast, refreshNoti
   let conversationPage = 1;
   let people = [], selectedPerson = null, noteResolve = null;
   let chatUser = null, threads = {}, cursors = {}, roomMessages = [];
+  const dmReply = installReplies($('dm-feed'), $('dm-compose'), () => threads[selectedPerson?.id] || []);
+  const roomReply = installReplies($('room-feed'), $('room-compose'), () => roomMessages);
   const cacheKey = userId => `reconnect_messages_${userId}`;
   function cacheChats() {
     if (!chatUser || chatUser !== state.user?.id) return;
@@ -48,7 +51,7 @@ export function installSocialUI({ state, api, send, openAuth, toast, refreshNoti
   const matches = (p, query) => [p.name, p.headline, ...(p.skills || []).map(s => s.name || s)].join(" ").toLowerCase().includes(query.toLowerCase());
   function messageHtml(m, group) {
     const sender = group ? m.senderId?._id : m.senderId;
-    return `<article class="chat-message ${String(sender) === state.user?.id ? "mine" : ""}">${group ? `<strong>${escape(m.senderId?.name || "Former member")}</strong>` : ""}${m.text ? `<p class="preserve-lines">${escape(m.text)}</p>` : ""}${m.imageUrl ? `<img class="chat-image" src="${escape(m.imageUrl)}" alt="Shared community attachment" loading="lazy">` : ""}<time>${m.pending ? "Sending…" : escape(new Date(m.createdAt).toLocaleString())}</time></article>`;
+    return `<article data-message-id="${escape(m._id || "")}" class="chat-message ${String(sender) === state.user?.id ? "mine" : ""}">${group ? `<strong>${escape(m.senderId?.name || "Former member")}</strong>` : ""}${replyMarkup(m)}${m.text ? `<p class="preserve-lines">${escape(m.text)}</p>` : ""}${m.imageUrl ? `<img class="chat-image" src="${escape(m.imageUrl)}" alt="Shared community attachment" loading="lazy">` : ""}<time>${m.pending ? "Sending…" : escape(new Date(m.createdAt).toLocaleString())}</time></article>`;
   }
   function feed(element, messages, group) {
     const atBottom = element.scrollHeight - element.scrollTop - element.clientHeight < 70;
@@ -135,7 +138,7 @@ export function installSocialUI({ state, api, send, openAuth, toast, refreshNoti
     event.preventDefault(); const epoch = roomEpoch;
     $("room-send").disabled = true;
     try {
-      await send(`/communities/${currentRoom._id}/messages`, { text: event.target.elements.text.value, imageUrl });
+      await send(`/communities/${currentRoom._id}/messages`, { text: event.target.elements.text.value, imageUrl, replyToId: roomReply.get().replyToId });
       if (epoch !== roomEpoch) return;
       event.target.reset(); $("room-remove-image").click(); await refreshRoom(); $("room-feed").scrollTop = $("room-feed").scrollHeight;
     } catch (error) { $("room-status").textContent = error.message; }
@@ -198,11 +201,12 @@ export function installSocialUI({ state, api, send, openAuth, toast, refreshNoti
     const messageText = event.target.elements.text.value.trim();
     if (!messageText) return;
     const other = selectedPerson.id, token = state.token, clientMessageId = crypto.randomUUID();
-    const optimistic = { _id: clientMessageId, clientMessageId, senderId: state.user.id, recipientId: other, text: messageText, createdAt: new Date().toISOString(), pending: true };
+    const reply = dmReply.get();
+    const optimistic = { replyTo: reply.replyTo, _id: clientMessageId, clientMessageId, senderId: state.user.id, recipientId: other, text: messageText, createdAt: new Date().toISOString(), pending: true };
     threads[other] = mergeMessages(threads[other] || [], [optimistic]);
     event.target.reset(); renderThread(); $("dm-feed").scrollTop = $("dm-feed").scrollHeight;
     try {
-      const saved = await send("/messages", { recipientId: other, text: messageText, clientMessageId });
+      const saved = await send("/messages", { recipientId: other, text: messageText, clientMessageId, replyToId: reply.replyToId });
       if (token !== state.token) return;
       threads[other] = mergeMessages(threads[other] || [], [saved]);
       cacheChats();
@@ -305,6 +309,11 @@ export function installSocialUI({ state, api, send, openAuth, toast, refreshNoti
   }
   document.addEventListener("click", event => { const button = event.target.closest("[data-message]"); if (button) void openDirect(button.dataset.message); });
   return {
+    forgetConnection(id) {
+      people = people.filter(p => p.id !== id); delete threads[id]; delete cursors[id];
+      if (selectedPerson?.id === id) { ++dmEpoch; selectedPerson = null; dmReply.clear(); $('dm-compose').hidden = true; $('dm-feed').replaceChildren(); $('dm-person').textContent = 'Choose a connection'; }
+      cacheChats(); renderConversations();
+    },
     restore,
     activePoll, acceptSync, refreshWorkspace: workspaceUI.refreshOpen,
     openDirect,
@@ -316,6 +325,6 @@ export function installSocialUI({ state, api, send, openAuth, toast, refreshNoti
       return failed.length;
     },
     requestNote() { $("note-text").value = ""; $("connection-note").showModal(); return new Promise(resolve => { noteResolve = resolve; }); },
-    reset() { workspaceUI.reset(); ++roomEpoch; ++dmEpoch; ++teamEpoch; ++searching; chatUser = null; threads = {}; cursors = {}; currentRoom = null; selectedPerson = null; people = []; teamPeople = []; queued.clear(); invited.clear(); imageUrl = ""; for (const dialog of ["room-dialog", "members-dialog", "dm-dialog", "connection-note"]) $(dialog).close(); for (const element of ["room-feed", "room-member-list", "member-results", "dm-feed", "dm-conversations", "team-connection-list"]) $(element).replaceChildren(); $("dm-compose").reset(); $("dm-compose").hidden = true; $("messages-unread").textContent = "0"; },
+    reset() { dmReply.clear(); roomReply.clear(); workspaceUI.reset(); ++roomEpoch; ++dmEpoch; ++teamEpoch; ++searching; chatUser = null; threads = {}; cursors = {}; currentRoom = null; selectedPerson = null; people = []; teamPeople = []; queued.clear(); invited.clear(); imageUrl = ""; for (const dialog of ["room-dialog", "members-dialog", "dm-dialog", "connection-note"]) $(dialog).close(); for (const element of ["room-feed", "room-member-list", "member-results", "dm-feed", "dm-conversations", "team-connection-list"]) $(element).replaceChildren(); $("dm-compose").reset(); $("dm-compose").hidden = true; $("messages-unread").textContent = "0"; },
   };
 }

@@ -56,6 +56,7 @@ const state = {
   links: {},
 };
 let communitySuggestionsPending = false;
+let connectionRevision = 0;
 let requestVersion = 0,
   routeVersion = 0,
   teamVersion = 0,
@@ -93,7 +94,8 @@ function renderAccount() {
 
 
   $("create-profile").hidden = !state.user;
-  $("connections-section").hidden = !state.user;
+  $("connections-section").hidden = location.pathname !== "/connections";
+  if (!state.user) $("connections").innerHTML = '<button data-auth-open>Sign in to see your connections</button>';
   $("my-teams-label").hidden = !state.user;
   const name = state.profile?.fullName || state.user?.name;
   $("account-name").textContent = name?.split(" ")[0] || "Account";
@@ -128,6 +130,7 @@ function clearSession(persist = true) {
   editorOwner = null;
   for (const id of [
     "notifications",
+    "remove-connection",
     "profile-dialog",
     "team-dialog",
     "delete-dialog",
@@ -479,7 +482,8 @@ async function renderRoute() {
   const profileId = path.match(/^\/profile\/([^/]+)$/)?.[1];
   const teams = ["/teams", "/saved-teams", "/my-teams"].includes(path),
     home = ["/", "/match"].includes(path),
-    content = !home && !teams && !profileId;
+    content = !home && !teams && !profileId && path !== "/connections";
+  $("connections-section").hidden = path !== "/connections";
   $("home-view").hidden = !home;
   $("public-view").hidden = !profileId;
   $("teams-view").hidden = !teams;
@@ -489,7 +493,7 @@ async function renderRoute() {
   $("mobile-menu-toggle").setAttribute("aria-expanded", "false");
   $("account-menu").open = false;
   const active =
-    path === "/match"
+    path === "/connections" ? "connections" : path === "/match"
       ? "match"
       : teams
         ? "teams"
@@ -519,6 +523,10 @@ async function renderRoute() {
           escape(error.message) +
           '</p><a href="/" data-route>Explore builders</a></div>';
     }
+  } else if (path === "/connections") {
+    document.title = "My Connection — Reconnect";
+    if (state.user) await refreshNotifications();
+    else $("connections").innerHTML = '<button data-auth-open>Sign in to see your connections</button>';
   } else if (content) await loadContent();
   else {
     document.title = teams
@@ -876,8 +884,9 @@ async function refreshNotifications() {
   polling = true;
   const token = state.token;
   try {
+    const revision = connectionRevision;
     const { notifications, invitations, connections, ...summary } = await api('/social/sync');
-    if (token !== state.token) return;
+    if (token !== state.token || revision !== connectionRevision) return;
     state.unreadNotifications = summary.unreadNotifications;
     social.acceptSync(summary);
     state.notifications = notifications; notificationPage = 1; $("notifications-more").hidden = notifications.length < 30;
@@ -891,7 +900,7 @@ async function refreshNotifications() {
       ? connections
           .map(
             (c) =>
-              `<article class="card"><h3>${escape(c.name)}</h3><p>Invitation accepted. Plan your next build together.</p><a href="mailto:${escape(encodeURIComponent(c.email))}">${escape(c.email)}</a></article>`,
+              `<article class="card"><h3>${escape(c.name)}</h3><p>${escape(c.headline || "Plan your next build together.")}</p><button data-message="${escape(c.id)}">Message</button><button data-remove-connection="${escape(c.id)}">Remove Connection</button><a href="mailto:${escape(encodeURIComponent(c.email))}">${escape(c.email)}</a></article>`,
           )
           .join("")
       : '<p class="muted">Accepted connections will appear here.</p>';
@@ -1317,3 +1326,28 @@ if (communityInviteCode) {
   $("community-invite-join").onclick = () => joinCommunity(communityInviteCode, $("community-invite-join"));
   $("community-invite").showModal();
 }
+
+// Removal reasons stay on the server-side connection record.
+document.body.insertAdjacentHTML('beforeend', `<dialog id="remove-connection"><h2>Remove Connection</h2><form id="remove-connection-form"><label>Reason<select name="reason" required><option value="">Choose a reason</option>${['No longer collaborating', 'Not a good fit', 'Unwanted contact', 'Other'].map(r => `<option>${r}</option>`).join('')}</select></label><label>Optional note<textarea name="note" maxlength="1000"></textarea></label><p id="remove-connection-error" role="alert"></p><button type="button" id="cancel-remove-connection">Cancel</button><button type="submit">Remove Connection</button></form></dialog>`);
+let removingConnection = null;
+$('cancel-remove-connection').onclick = () => $('remove-connection').close();
+document.addEventListener('click', event => {
+  const button = event.target.closest('[data-remove-connection]'); if (!button || !state.user) return;
+  removingConnection = button.dataset.removeConnection;
+  $('remove-connection-form').reset(); $('remove-connection-error').textContent = ''; $('remove-connection').showModal();
+});
+$('remove-connection-form').onsubmit = async event => {
+  event.preventDefault(); const token = state.token, other = removingConnection;
+  const button = event.target.querySelector('[type="submit"]'); button.disabled = true;
+  try {
+    await send(`/connections/${other}`, Object.fromEntries(new FormData(event.target)), 'DELETE');
+    if (token !== state.token) return;
+    ++connectionRevision;
+    for (const invitation of state.invitations) if (invitation.senderId === other || invitation.receiverId === other) invitation.status = 'removed';
+    document.querySelector(`[data-remove-connection="${other}"]`)?.closest('article').remove();
+    renderProfiles(); renderViewedProfile();
+    social.forgetConnection(other); $('remove-connection').close();
+    await refreshNotifications(); toast('Connection removed.');
+  } catch (error) { $('remove-connection-error').textContent = error.message; }
+  finally { button.disabled = false; }
+};

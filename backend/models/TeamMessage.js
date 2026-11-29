@@ -7,5 +7,6 @@ const schema = new mongoose.Schema({
   clientMessageId: { type: String, maxlength: 100 },
   createdAt: { type: Date, default: Date.now },
 });
+schema.add({ replyTo: { messageId: mongoose.Schema.Types.ObjectId, text: { type: String, maxlength: 500 } } });
 schema.index({ teamId: 1, createdAt: -1, _id: -1 });
 module.exports = mongoose.model('TeamMessage', schema);

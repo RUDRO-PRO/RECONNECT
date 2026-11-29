@@ -17,11 +17,11 @@ function assetUrl(value) {
 }
 function memberFilter(req) { return { _id: validId(req.params.teamId), $or: [{ ownerId: req.user._id }, { creatorId: req.user._id }, { 'members.userId': req.user._id }] }; }
 async function member(req, full = false) {
-  const team = await Team.findOne(memberFilter(req)).select(full ? 'name event hackathonName ownerId creatorId members projectState progressPercent currentSprintGoal milestones assets._id assets.title assets.caption assets.uploadedBy assets.uploadedByName assets.createdAt' : '_id').lean();
+  const team = await Team.findOne(memberFilter(req)).select(full ? 'name description techStack event hackathonName ownerId creatorId members projectState progressPercent currentSprintGoal milestones assets._id assets.title assets.caption assets.uploadedBy assets.uploadedByName assets.createdAt' : '_id').lean();
   if (!team) fail(403, 'Only team members can access this workspace.');
   return team;
 }
-function installTeamWorkspace(app, auth) {
+function installTeamWorkspace(app, auth, options = {}) {
   app.get('/api/teams/:teamId/workspace', auth, route(async (req, res) => {
     const team = await member(req, true);
     const members = [...(team.members || [])];
@@ -43,9 +43,16 @@ function installTeamWorkspace(app, auth) {
     await member(req);
     const message = text(req.body.text, 'Message', 5000), attachmentUrl = assetUrl(req.body.attachmentUrl);
     if (!message && !attachmentUrl) bad('Write a message or attach an image.');
-    const saved = await TeamMessage.create({ teamId: req.params.teamId, senderId: req.user._id, senderName: req.user.name,
+    const replyTo = await require('../utils/messageReply').resolveReply(TeamMessage, req.body.replyToId, { teamId: req.params.teamId });
+    const saved = await TeamMessage.create({ replyTo, teamId: req.params.teamId, senderId: req.user._id, senderName: req.user.name,
       text: message, attachmentUrl, clientMessageId: text(req.body.clientMessageId, 'Client message ID', 100) });
     res.status(201).json(saved);
+  }));
+  app.post('/api/teams/:teamId/ideation', auth, require('express-rate-limit').rateLimit({ windowMs: 60000, limit: 8 }), route(async (req, res) => {
+    const team = await member(req, true);
+    const idea = text(req.body.idea ?? team.description, 'Team idea', 2000, true);
+    const stack = text(req.body.stack ?? (team.techStack || []).join(', '), 'Stack', 1000);
+    res.json(await require('../utils/teamIdeation').suggest({ ...team, description: idea, stack }, { providers: options.matchProviders, fetch: options.aiFetch }));
   }));
   app.patch('/api/teams/:teamId/progress', auth, route(async (req, res) => {
     await member(req);

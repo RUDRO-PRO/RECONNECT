@@ -1,0 +1,23 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { installReplies, replyMarkup, isReplySwipe } from '../src/replies.js';
+test('reply gesture threshold, preview, desktop action, reset and safe quote', () => {
+  assert.equal(isReplySwipe(4, -60), true);
+  assert.equal(isReplySwipe(60, -50), false);
+  assert.equal(isReplySwipe(0, -20), false);
+  const events = {}, formEvents = {}, span = {}, cancel = {};
+  const preview = { hidden: true, querySelector: s => s === 'span' ? span : cancel };
+  const feed = { addEventListener: (name, fn) => { events[name] = fn; } };
+  let focused = false;
+  const form = { insertAdjacentHTML() {}, querySelector: () => preview, addEventListener: (name, fn) => { formEvents[name] = fn; }, elements: { text: { focus() { focused = true; } } } };
+  const message = { _id: 'a', text: '<script>bad</script>' };
+  const replies = installReplies(feed, form, () => [message]);
+  events.click({ target: { closest: () => ({ dataset: { reply: 'a' } }) } });
+  assert.equal(replies.get().replyToId, 'a'); assert.equal(preview.hidden, false); assert.equal(focused, true);
+  assert.match(span.textContent, /Replying to/); cancel.onclick(); assert.deepEqual(replies.get(), {});
+  events.pointerdown({ isPrimary: true, button: 0, pointerId: 1, clientX: 10, clientY: 100, target: { closest: selector => selector === '[data-message-id]' ? { dataset: { messageId: 'a' } } : null } });
+  events.pointerup({ pointerId: 1, clientX: 12, clientY: 40 }); assert.equal(replies.get().replyToId, 'a');
+  formEvents.reset(); assert.equal(preview.hidden, true);
+  const html = replyMarkup({ _id: 'b', replyTo: { text: message.text } });
+  assert.ok(!html.includes('<script>')); assert.match(html, /&lt;script&gt;/);
+});
