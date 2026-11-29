@@ -30,3 +30,26 @@ export function createApiClient(request, getSession = () => '', { ttl = 20000, m
   }
   api.clear = clear; api.stats = stats; return api;
 }
+export function createRequest(getToken, clearSession, fetcher = fetch) {
+  return async (path, options = {}) => {
+    const token = getToken();
+    const response = await fetcher(`/api${path}`, {
+      signal: AbortSignal.timeout(path === '/match' || path === '/communities/suggestions' ? 55000 : 30000),
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
+    const data = await response.json().catch(() => ({ message: 'The service is unavailable. Please try again.' }));
+    if (token !== getToken()) throw new Error('Your session changed. Please try again.');
+    if (!response.ok) {
+      if (token && response.status === 401 && !path.startsWith('/auth/')) clearSession();
+      throw Object.assign(new Error(data.message || 'Request failed.'), {
+        status: response.status, code: data.code, email: data.email, retryAfter: data.retryAfter,
+      });
+    }
+    return data;
+  };
+}
+

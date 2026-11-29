@@ -253,7 +253,7 @@ test("real MongoDB workflow, identity boundaries, and atomic invitations", async
   );
   const notice = (await request("/notifications", { token: b.token })).data[0];
   assert.equal(notice.read, false);
-  assert.equal(notice.senderId.name, "Builder A");
+  assert.equal(notice.senderId.name, "A updated");
   assert.equal(notice.senderId.email, undefined);
   assert.equal(
     (
@@ -343,4 +343,43 @@ test("real MongoDB workflow, identity boundaries, and atomic invitations", async
   assert.ok(directory.every((p) => !p.email));
   await mongoose.disconnect();
   assert.equal((await request("/profiles")).status, 503);
+});
+
+test('browser transport logs in, publishes and updates MongoDB profile without losing the session', async () => {
+  // The preceding workflow deliberately disconnects to test database downtime.
+  await mongoose.connect(replica.getUri());
+  const { createRequest, createApiClient } = await import('../../frontend/src/apiClient.js');
+  const bcrypt = require('bcryptjs');
+  const account = await User.create({ name: 'Original Name', email: 'profile-session@example.test',
+    password: await bcrypt.hash('StrongPassword123!', 4), authProvider: 'local', isVerified: true });
+  let token = null, clears = 0;
+  const headers = [];
+  const transport = createRequest(() => token, () => { token = null; clears++; }, async (url, options) => {
+    const response = await fetch(base + url.slice(4), options);
+    headers.push(response.headers.get('cache-control'));
+    return response;
+  });
+  const api = createApiClient(transport, () => token);
+  const login = await api('/auth/login', { method: 'POST', body: JSON.stringify({
+    email: account.email, password: 'StrongPassword123!',
+  }) });
+  token = login.token;
+  assert.equal(login.user.name, 'Original Name');
+  assert.equal((await api('/auth/me')).name, 'Original Name');
+  assert.equal(await api('/profiles/me'), null);
+  await api('/profiles'); // Warm the directory before publishing.
+  for (const name of ['Published Name', 'Updated Name']) {
+    const profile = await api('/profiles', { method: 'POST', body: JSON.stringify(input(name)) });
+    assert.equal(profile.fullName, name);
+    assert.equal(profile.userId, String(account._id));
+    assert.equal((await Profile.findOne({ userId: account._id }).lean()).fullName, name);
+    assert.equal((await api('/auth/me')).name, name);
+    assert.equal((await api('/profiles/me')).fullName, name);
+    assert.equal((await api(`/profiles/${profile._id}`)).fullName, name);
+    assert.equal((await api('/profiles')).find(p => p._id === profile._id).fullName, name);
+    assert.equal(headers.at(-1), 'private, no-store');
+    assert.equal(token, login.token);
+    assert.equal((await User.findById(account._id)).tokenVersion, 0);
+  }
+  assert.equal(clears, 0);
 });

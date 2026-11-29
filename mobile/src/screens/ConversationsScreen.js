@@ -1,0 +1,12 @@
+import React, { useState } from 'react';
+import { View, FlatList, Pressable } from 'react-native';
+import { api, query } from '../api/client';
+import { useActivePoll } from '../hooks/useActivePoll';
+import { Avatar, Empty, Skeleton, ErrorText, Button, Text, useUI } from '../components/ui';
+export default function ConversationsScreen({ navigation }) {
+  const { s, colors } = useUI();
+  const [items, setItems] = useState([]), [page, setPage] = useState(1), [more, setMore] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  async function load(next = 1) { setBusy(true); try { const rows = await api.request('/messages/conversations' + query({ page: next, limit: 30 }), { fresh: true, ttl: 0 }); setItems(old => next === 1 ? rows : [...old, ...rows.filter(r => !old.some(o => o.id === r.id))]); setPage(next); setMore(rows.length === 30); setError(''); } catch (e) { setError(e.message); throw e; } finally { setBusy(false); } }
+  useActivePoll(() => load(), 45000);
+  return <View style={s.screen}><FlatList data={items} keyExtractor={p => p.id} contentContainerStyle={s.content} refreshing={busy} onRefresh={() => load().catch(() => {})} ItemSeparatorComponent={() => <View style={{ height: 12 }} />} ListHeaderComponent={<View style={{ gap: 12, marginBottom: 16 }}><Text style={s.label}>KEEP THE IDEAS FLOWING</Text><Text style={s.title}>Conversations</Text><ErrorText message={error} /></View>} renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityLabel={`Chat with ${item.name}${item.unread ? `, ${item.unread} unread` : ''}`} onPress={() => navigation.navigate('DirectChat', { peerId: item.id, name: item.name })} style={s.person}><Avatar uri={item.avatar} name={item.name} /><View style={{ flex: 1 }}><Text style={s.heading}>{item.name}</Text><Text numberOfLines={2} style={s.muted}>{item.latestMessage || 'Start a conversation'}</Text></View>{item.unread > 0 && <View style={{ padding: 8, borderRadius: 20, backgroundColor: colors.accent }}><Text style={{ color: colors.bg, fontWeight: '700' }}>{item.unread}</Text></View>}</Pressable>} ListEmptyComponent={busy ? <Skeleton /> : <Empty title="Make your first connection" message="Connect with a builder in Discover to start chatting." />} ListFooterComponent={more && <Button secondary title="Load more conversations" busy={busy} onPress={() => load(page + 1).catch(() => {})} />} /></View>;
+}

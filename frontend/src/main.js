@@ -1,5 +1,5 @@
 import "./pwa.js";
-import { createApiClient } from "./apiClient.js";
+import { createApiClient, createRequest } from "./apiClient.js";
 import { createPoller, debounce } from "./poller.js";
 import { installReadiness, teamControls } from "./readiness.js";
 import { installSocialUI } from "./social.js";
@@ -72,37 +72,9 @@ const csv = (value) =>
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
+const requestApi = createRequest(() => state.token, () => clearSession());
 const api = createApiClient(requestApi, () => state.token);
 let adaptivePoller = null;
-async function requestApi(path, options = {}) {
-  const token = state.token;
-  const response = await fetch(`/api${path}`, {
-    signal: AbortSignal.timeout(path === "/match" || path === "/communities/suggestions" ? 55000 : 30000),
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...(!/^\/(?:health|config|projects|colleges|mentors|profiles(?:\?|$)|teams(?:\?|$))/.test(path) && token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-  });
-  const data = await response.json().catch(() => ({
-    message: "The service is unavailable. Please try again.",
-  }));
-  if (token && token !== state.token)
-    throw new Error("Your session changed. Please try again.");
-  if (!response.ok) {
-    if (
-      response.status === 401 &&
-      token === state.token &&
-      !path.startsWith("/auth/")
-    )
-      clearSession();
-    const error = new Error(data.message || "Request failed.");
-    error.status = response.status;
-    error.code = data.code; error.email = data.email; error.retryAfter = data.retryAfter;
-    throw error;
-  }
-  return data;
-}
 const send = (path, body = {}, method = "POST") =>
   api(path, { method, body: JSON.stringify(body) });
 function toast(message) {
@@ -123,11 +95,12 @@ function renderAccount() {
   $("create-profile").hidden = !state.user;
   $("connections-section").hidden = !state.user;
   $("my-teams-label").hidden = !state.user;
-  $("account-name").textContent = state.user?.name?.split(" ")[0] || "Account";
+  const name = state.profile?.fullName || state.user?.name;
+  $("account-name").textContent = name?.split(" ")[0] || "Account";
   const image = state.profile?.avatar || state.user?.avatar;
   $("avatar").hidden = !image;
   $("account-initial").hidden = !!image;
-  $("account-initial").textContent = (state.user?.name || "R")
+  $("account-initial").textContent = (name || "R")
     .charAt(0)
     .toUpperCase();
   if (image) $("avatar").src = image;
@@ -790,6 +763,7 @@ $("profile-form").onsubmit = async (event) => {
     values.avatar = await compressStoredPhoto(values.avatar);
     state.profile = await send("/profiles", values);
     editorOwner = null;
+    state.user.name = state.profile.fullName;
     state.user.avatar = state.profile.avatar;
     renderAccount();
     $("profile-dialog").close();

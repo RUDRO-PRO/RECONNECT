@@ -1,0 +1,286 @@
+{
+  "/resources/faq": {
+    "title": "Frequently Asked Questions",
+    "blocks": [
+      {
+        "type": "h2",
+        "text": "Who is Reconnect for?"
+      },
+      {
+        "type": "p",
+        "text": "Students, developers, designers, and other builders looking for complementary collaborators. Publish only work and skills that accurately represent you."
+      },
+      {
+        "type": "h2",
+        "text": "How do connections work?"
+      },
+      {
+        "type": "p",
+        "text": "Publish a profile, invite a builder, and wait for them to accept. Account email addresses become visible only to accepted connections. Declined invitations cannot currently be resent."
+      },
+      {
+        "type": "h2",
+        "text": "How does AI matching work?"
+      },
+      {
+        "type": "p",
+        "text": "The matchmaker compares your saved skills, headline, interests, and event domains with registered builders who are available. It returns only profiles in the database and excludes builders you have already invited. An empty result means no eligible matches were found."
+      },
+      {
+        "type": "h2",
+        "text": "How do I recover my account?"
+      },
+      {
+        "type": "p",
+        "text": "Choose Sign In, then Forgot Password. Enter your account email and the six-digit code sent to it. Codes expire after ten minutes and can be used once. Contact support if your recovery email does not arrive."
+      },
+      {
+        "type": "h2",
+        "text": "Are skills verified?"
+      },
+      {
+        "type": "p",
+        "text": "No. Skill categories and proficiency badges are self-assessed. Review project repositories, demos, and other proof of work before forming a team."
+      }
+    ]
+  },
+  "/resources/skills": {
+    "title": "Skill Badges",
+    "blocks": [
+      {
+        "type": "p",
+        "text": "Skill badges describe the abilities builders choose to publish. They are self-assessments, not certifications or independent verification."
+      },
+      {
+        "type": "h2",
+        "text": "Learning"
+      },
+      {
+        "type": "p",
+        "text": "A builder is developing familiarity with the skill."
+      },
+      {
+        "type": "h2",
+        "text": "Comfortable"
+      },
+      {
+        "type": "p",
+        "text": "A builder reports being comfortable applying the skill to projects."
+      },
+      {
+        "type": "h2",
+        "text": "Advanced"
+      },
+      {
+        "type": "p",
+        "text": "A builder reports deeper experience with the skill. Check their public work to understand that experience."
+      },
+      {
+        "type": "p",
+        "text": "Explore builders and their real project links →"
+      }
+    ]
+  },
+  "/resources/api": {
+    "title": "API Documentation",
+    "blocks": [
+      {
+        "type": "p",
+        "text": "The Reconnect REST API uses JSON. Protected routes require an 30-day session token in the Authorization header: Bearer <token>. Never place credentials in URLs."
+      },
+      {
+        "type": "h2",
+        "text": "Identity"
+      },
+      {
+        "type": "h2",
+        "text": "Profiles & discovery"
+      },
+      {
+        "type": "h2",
+        "text": "Teams & connections"
+      }
+    ]
+  },
+  "/legal/privacy": {
+    "title": "Privacy Policy",
+    "blocks": [
+      {
+        "type": "p",
+        "text": "Reconnect stores the information needed to operate your account and the collaboration features described here."
+      },
+      {
+        "type": "h2",
+        "text": "Account information"
+      },
+      {
+        "type": "p",
+        "text": "Email registration stores your name, email, and a bcrypt password hash. Google sign-in stores your verified Google subject, name, email, and avatar. Password reset codes are stored as keyed hashes with a ten-minute expiry."
+      },
+      {
+        "type": "h2",
+        "text": "Public information"
+      },
+      {
+        "type": "p",
+        "text": "Your published profile, projects, skill assessments, education, availability, mentoring opt-in, and team listings are visible to visitors. Do not publish private information or material you do not have permission to share."
+      },
+      {
+        "type": "h2",
+        "text": "Private information"
+      },
+      {
+        "type": "p",
+        "text": "Invitations, saved teams, and notifications are associated with your account. Your account email is shared with the other builder after a connection is accepted. It is not included in the public profile API."
+      },
+      {
+        "type": "h2",
+        "text": "Third-party processing"
+      },
+      {
+        "type": "p",
+        "text": "Google verifies Google sign-in. When you request AI matching, a matching service may receive your skills, interests, event domains, and eligible candidates’ corresponding profile fields and opaque IDs. Account emails and photos are not sent for matching. Password recovery uses the configured email provider. Images and links you add may contact their hosting providers."
+      },
+      {
+        "type": "h2",
+        "text": "Your controls"
+      },
+      {
+        "type": "p",
+        "text": "Edit or remove public content through My Profile and your team editor. Deleting your public profile closes owned team listings; it does not delete your account or existing invitation history. Logging out revokes your existing sessions."
+      }
+    ]
+  },
+  "/legal/terms": {
+    "title": "Terms of Service",
+    "blocks": [
+      {
+        "type": "h2",
+        "text": "Using Reconnect"
+      },
+      {
+        "type": "p",
+        "text": "Use Reconnect to present your own work, discover collaborators, and communicate respectfully. You are responsible for the accuracy of your profile and for maintaining control of your account."
+      },
+      {
+        "type": "h2",
+        "text": "Your content"
+      },
+      {
+        "type": "p",
+        "text": "Only publish content and links you have the right to share. Publishing a profile or project makes that information available to visitors. You can edit or remove your published content through the application."
+      },
+      {
+        "type": "h2",
+        "text": "Collaboration"
+      },
+      {
+        "type": "p",
+        "text": "An invitation or AI suggestion is not a guarantee of skill, compatibility, employment, funding, or event admission. Agree directly with teammates on responsibilities, intellectual property, deadlines, and any expenses before beginning work."
+      },
+      {
+        "type": "h2",
+        "text": "Acceptable use"
+      },
+      {
+        "type": "p",
+        "text": "Do not impersonate others, harass builders, send unsolicited bulk invitations, exploit security flaws, or publish malicious links. Respect third-party licenses and event rules."
+      },
+      {
+        "type": "h2",
+        "text": "Availability"
+      },
+      {
+        "type": "p",
+        "text": "Features depend on database connectivity and configured third-party services. Review the status page for current checks. Reconnect does not promise uninterrupted service or successful matching."
+      }
+    ]
+  },
+  "/legal/guidelines": {
+    "title": "Community Guidelines",
+    "blocks": [
+      {
+        "type": "h2",
+        "text": "Show the work"
+      },
+      {
+        "type": "p",
+        "text": "Describe what you built and your contribution accurately. Link to repositories or demos when you can share them publicly. Do not claim qualifications or ownership you do not have."
+      },
+      {
+        "type": "h2",
+        "text": "Invite thoughtfully"
+      },
+      {
+        "type": "p",
+        "text": "Explain your project to accepted connections, respect declined invitations, and avoid repeated unsolicited contact. Keep availability and team needs current."
+      },
+      {
+        "type": "h2",
+        "text": "Build inclusively"
+      },
+      {
+        "type": "p",
+        "text": "Welcome different skill levels and backgrounds. Give constructive feedback, credit collaborators, and make expectations clear before committing to a team."
+      }
+    ]
+  },
+  "/legal/conduct": {
+    "title": "Code of Conduct",
+    "blocks": [
+      {
+        "type": "h2",
+        "text": "Respect people"
+      },
+      {
+        "type": "p",
+        "text": "Harassment, threats, discriminatory abuse, doxxing, impersonation, and unwanted sexual attention are not acceptable. Respect other people’s boundaries and privacy."
+      },
+      {
+        "type": "h2",
+        "text": "Collaborate responsibly"
+      },
+      {
+        "type": "p",
+        "text": "Discuss disagreements about the work without attacking the person. Obtain permission before sharing private conversations or another builder’s contact details."
+      },
+      {
+        "type": "h2",
+        "text": "Protect the community"
+      },
+      {
+        "type": "p",
+        "text": "Do not publish malware, stolen credentials, or deceptive links. Stop contact when asked. If an official community channel is configured, use its reporting tools to flag abuse there."
+      }
+    ]
+  },
+  "/legal/cookies": {
+    "title": "Cookie Policy",
+    "blocks": [
+      {
+        "type": "h2",
+        "text": "Local storage"
+      },
+      {
+        "type": "p",
+        "text": "Reconnect stores the signed session token under reconnect_token and your theme preference under reconnect_theme in localStorage. The token expires after 30 days. Signing out removes the local token and revokes existing account sessions."
+      },
+      {
+        "type": "h2",
+        "text": "Third-party services"
+      },
+      {
+        "type": "p",
+        "text": "Google Identity Services and other linked providers may use their own cookies and storage under their policies. Reconnect loads Google sign-in and Google-hosted fonts; the interactive canvas loads its external image asset."
+      },
+      {
+        "type": "h2",
+        "text": "No advertising cookies in this application"
+      },
+      {
+        "type": "p",
+        "text": "The application does not include advertising trackers or an analytics SDK. If additional services are introduced, this policy should be updated to describe them."
+      }
+    ]
+  }
+}

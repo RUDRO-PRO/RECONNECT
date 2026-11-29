@@ -19,3 +19,44 @@ test('GET deduplication, TTL, canonical query keys, invalidation, session isolat
   const nextPoll = api('/messages/peer?after=2026-01-01'); await Promise.resolve(); calls.at(-1).resolve([]); await nextPoll;
   assert.equal(api.stats.deduplicated, 1); assert.equal(api.stats.cacheHits, 2);
 });
+import { createRequest } from '../src/apiClient.js';
+
+test('profile writes and signed-in reads carry auth; anonymous reads do not', async () => {
+  let token = 'session';
+  const calls = [];
+  const request = createRequest(() => token, () => assert.fail('unexpected logout'), async (url, options) => {
+    calls.push({ url, ...options });
+    return { ok: true, json: async () => ({ fullName: 'Updated Builder' }) };
+  });
+  await request('/auth/me');
+  await request('/profiles/me');
+  await request('/profiles', { method: 'POST', body: '{}' });
+  await request('/profiles?search=Updated');
+  for (const call of calls) assert.equal(call.headers.Authorization, 'Bearer session');
+  assert.equal(calls[2].method, 'POST');
+  token = null;
+  await request('/profiles');
+  assert.equal(calls.at(-1).headers.Authorization, undefined);
+});
+
+test('only current authenticated 401s clear auth; validation and service errors preserve it', async () => {
+  let token = 'session', clears = 0, status = 400;
+  const request = createRequest(() => token, () => clears++, async () => ({
+    ok: false, status, json: async () => ({ message: 'failed' }),
+  }));
+  for (status of [400, 403, 500, 503]) await assert.rejects(request('/profiles', { method: 'POST' }));
+  status = 401;
+  await assert.rejects(request('/auth/login', { method: 'POST' }));
+  assert.equal(clears, 0);
+  await assert.rejects(request('/profiles/me'));
+  assert.equal(clears, 1);
+  token = null;
+  await assert.rejects(request('/profiles'));
+  assert.equal(clears, 1);
+  token = 'old';
+  const stale = createRequest(() => token, () => assert.fail('stale logout'), async () => {
+    token = 'new';
+    return { ok: false, status: 401, json: async () => ({}) };
+  });
+  await assert.rejects(stale('/profiles/me'), /session changed/);
+});

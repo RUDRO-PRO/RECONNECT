@@ -171,7 +171,7 @@ function installProfiles(app, auth) {
         { $set: profileInput(req.body) },
         { upsert: true, returnDocument: "after", runValidators: true },
       ).lean();
-      await User.updateOne({ _id: req.user._id }, { $set: { avatar: profile.avatar, thumbnail: avatarRef(req.user._id, profile.avatar) } });
+      await User.updateOne({ _id: req.user._id }, { $set: { name: profile.fullName, avatar: profile.avatar, thumbnail: avatarRef(req.user._id, profile.avatar) } });
       res.json(normalizeProfile(profile));
     }),
   );
@@ -186,7 +186,7 @@ function installProfiles(app, auth) {
         { returnDocument: "after", runValidators: true },
       ).lean();
       if (!profile) fail(404, "Owned profile not found.");
-      await User.updateOne({ _id: req.user._id }, { $set: { avatar: profile.avatar, thumbnail: avatarRef(req.user._id, profile.avatar) } });
+      await User.updateOne({ _id: req.user._id }, { $set: { name: profile.fullName, avatar: profile.avatar, thumbnail: avatarRef(req.user._id, profile.avatar) } });
       res.json(normalizeProfile(profile));
     }),
   );
