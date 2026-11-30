@@ -1,3 +1,4 @@
+import { shortlist } from "./shortlist.js";
 export const $ = (id) => document.getElementById(id);
 export const escape = (value) =>
   String(value ?? "").replace(
@@ -51,7 +52,7 @@ export function inviteButton(userId, state) {
   return `<button class="${!own && !i ? 'connect-note' : ''}" data-invite="${escape(userId)}" ${incoming ? 'data-incoming="true"' : ""} ${own || (i && !incoming) ? "disabled" : ""}>${label}</button>`;
 }
 export function profileCard(p, state) {
-  return `<article class="card builder-card">${avatar(p)}<h3><a class="profile-card-link" href="/profile/${escape(p._id)}" data-profile-modal="${escape(p._id)}">${escape(p.fullName)}</a></h3>${proofBadge(p, false, "Member")}${p.headline ? `<p class="builder-role">${escape(p.headline)}</p>` : ""}${p.college?.institution ? `<p class="builder-institution">${escape(p.college.institution)}</p>` : ""}${tags(p.skills || [])}${p.proofOfWork ? (p.proofOfWork.length > 180 ? `<details class="card-evidence"><summary>Proof of work</summary><p>${escape(p.proofOfWork)}</p></details>` : `<p>${escape(p.proofOfWork)}</p>`) : ""}${p.hackathonAvailability?.available ? '<p class="availability">● Available for Hackathons</p>' : ""}${p.matchReason ? `<p class="match-reason">${escape(p.matchReason)}</p>` : ""}<div class="card-footer"><div class="card-links"><a href="/profile/${escape(p._id)}" data-profile-modal="${escape(p._id)}">View profile</a>${link(p.githubUrl, "GitHub")}</div>${inviteButton(p.userId, state)}</div></article>`;
+  return `<article class="card builder-card">${bookmarkButton(p, state, "builders")}${avatar(p)}<h3><a class="profile-card-link" href="/profile/${escape(p._id)}" data-profile-modal="${escape(p._id)}">${escape(p.fullName)}</a></h3>${proofBadge(p, false, "Member")}${p.headline ? `<p class="builder-role">${escape(p.headline)}</p>` : ""}${p.college?.institution ? `<p class="builder-institution">${escape(p.college.institution)}</p>` : ""}${tags(p.skills || [])}${p.proofOfWork ? (p.proofOfWork.length > 180 ? `<details class="card-evidence"><summary>Proof of work</summary><p>${escape(p.proofOfWork)}</p></details>` : `<p>${escape(p.proofOfWork)}</p>`) : ""}${p.hackathonAvailability?.available ? '<p class="availability">● Available for Hackathons</p>' : ""}${matchExplanation(p)}<div class="card-footer"><div class="card-links"><a href="/profile/${escape(p._id)}" data-profile-modal="${escape(p._id)}">View profile</a>${link(p.githubUrl, "GitHub")}</div>${inviteButton(p.userId, state)}</div></article>`;
 }
 export function publicProfile(p, state) {
   const own = p.userId === state.user?.id;
@@ -81,7 +82,7 @@ export function projectThumbnail(p) {
   return `<div class="project-thumbnail"><span aria-hidden="true">&lt;/&gt;</span>${url ? `<img data-project-thumbnail src="${url}" alt="${escape(p.title)} thumbnail" loading="lazy" referrerpolicy="no-referrer">` : ''}</div>`;
 }
 export function showcaseCard(p, state) {
-  return `<article class="showcase-card">${projectThumbnail(p)}<p class="eyebrow">${escape(p.builder?.fullName || 'Builder')}</p><h2>${escape(p.title)}</h2><p class="project-summary">${escape((p.description || '').slice(0, 180))}</p><div class="card-footer"><div class="card-links">${link(p.repoUrl, 'GitHub')}${link(p.liveUrl, 'Live Demo')}${link(p.videoUrl, 'Video')}</div><details><summary>Project details</summary><p class="preserve-lines">${escape(p.description)}</p>${tags(p.techStack || [])}</details>${p.builder?.userId ? inviteButton(String(p.builder.userId), state) : ''}</div></article>`;
+  return `<article class="showcase-card">${bookmarkButton(p, state, "projects")}${projectThumbnail(p)}<p class="eyebrow">${escape(p.builder?.fullName || 'Builder')}</p><h2>${escape(p.title)}</h2><p class="project-summary">${escape((p.description || '').slice(0, 180))}</p><div class="card-footer"><div class="card-links">${link(p.repoUrl, 'GitHub')}${link(p.liveUrl, 'Live Demo')}${link(p.videoUrl, 'Video')}</div><details><summary>Project details</summary><p class="preserve-lines">${escape(p.description)}</p>${tags(p.techStack || [])}</details>${p.builder?.userId ? inviteButton(String(p.builder.userId), state) : ''}</div></article>`;
 }
 
 export function proofBadge(profile, detail = false, unverifiedLabel = "Role not verified") {
@@ -90,10 +91,32 @@ export function proofBadge(profile, detail = false, unverifiedLabel = "Role not 
   const repos = p.evidence?.github?.repos || [];
   const commits = repos.reduce((sum, r) => sum + (r.sampledAuthorCommits || 0), 0);
   const label = p.verified ? `✓ ${p.role} · public evidence checked` : unverifiedLabel;
-  return `<div class="proof-badge"><strong>${escape(label)}</strong>${detail ? `<p>${escape(p.summary)}</p>` : `<details class="card-evidence"><summary>Evidence summary</summary><p>${escape(p.summary)}</p></details>`}${detail ? `<p class="muted">AI confidence: ${Math.round((p.confidence || 0) * 100)}% (estimate). Checked ${escape(new Date(p.checkedAt).toLocaleDateString())}. ${escape(p.ownership)}</p><p>${repos.length} sampled repositories · ${commits} sampled author commits</p><p class="muted">${escape(p.evidence?.github?.scope)}</p><div class="card-links">${repos.map(r => link(r.url, r.id)).join('')}</div><p>LinkedIn: supplied link only. LeetCode: ${p.evidence?.leetcode?.status === 'live' ? (p.evidence.leetcode.solved || []).map(c => `${escape(c.difficulty)}: ${escape(c.count)}`).join(' · ') : escape(p.evidence?.leetcode?.status || 'not supplied')}</p>` : ''}</div>`;
+  return `<div class="proof-badge"><strong>${escape(label)}</strong>${proofPills(p)}${detail ? `<p>${escape(p.summary)}</p>` : `<details class="card-evidence"><summary>Evidence summary</summary><p>${escape(p.summary)}</p></details>`}${detail ? `<p class="muted">AI confidence: ${Math.round((p.confidence || 0) * 100)}% (estimate). Checked ${escape(new Date(p.checkedAt).toLocaleDateString())}. ${escape(p.ownership)}</p><p>${repos.length} sampled repositories · ${commits} sampled author commits</p><p class="muted">${escape(p.evidence?.github?.scope)}</p><div class="card-links">${repos.map(r => link(r.url, r.id)).join('')}</div><p>LinkedIn: supplied link only. LeetCode: ${p.evidence?.leetcode?.status === 'live' ? (p.evidence.leetcode.solved || []).map(c => `${escape(c.difficulty)}: ${escape(c.count)}`).join(' · ') : escape(p.evidence?.leetcode?.status || 'not supplied')}</p>` : ''}</div>`;
 }
-export function squadRing(balance) {
+export function squadRing(balance, teamId) {
   if (!balance) return '<p class="muted">Squad score unavailable</p>';
   const score = Math.max(0, Math.min(100, Number(balance.score) || 0));
-  return `<div class="squad-balance"><div class="squad-ring" role="img" aria-label="Squad balance ${score} out of 100" style="--score:${score}%"><strong>${score}</strong></div><div><strong>Squad balance</strong><p>${escape(balance.suggestion)}</p><details><summary>Score breakdown</summary><p>Coverage ${escape(balance.breakdown?.coverage)}/60 · Complementarity ${escape(balance.breakdown?.complementarySkills)}/20 · Public proof ${escape(balance.breakdown?.proofSignals)}/20</p><p>${escape(balance.basis)}</p></details></div></div>`;
+  return `<div class="squad-balance"><div class="squad-ring" role="img" aria-label="Squad balance ${score} out of 100" style="--score:${score}%"><strong>${score}</strong></div><div><strong>Squad balance</strong><p>${escape(balance.suggestion)}</p><details><summary>Score breakdown</summary><p>Coverage ${escape(balance.breakdown?.coverage)}/60 · Complementarity ${escape(balance.breakdown?.complementarySkills)}/20 · Public proof ${escape(balance.breakdown?.proofSignals)}/20</p><p>${escape(balance.basis)}</p></details>${teamId ? `<details class="fix-squad"><summary data-fix-squad="${escape(teamId)}">Fix My Squad</summary><div role="status"></div></details>` : ""}</div></div>`;
+}
+
+export function bookmarkButton(item, state, kind) {
+  if (!(kind === 'builders' ? item._id : item.id)) return '';
+  const saved = shortlist.has(state.user?.id, kind, item);
+  return `<button type="button" class="bookmark-toggle" data-bookmark="${kind}" data-bookmark-id="${escape(kind === 'builders' ? item._id : item.id)}" aria-pressed="${saved}" aria-label="${saved ? 'Remove from shortlist' : 'Bookmark'}"><svg width="16" height="18" viewBox="0 0 16 20" fill="${saved ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 1h12v17l-6-4-6 4Z"/></svg> ${saved ? 'Saved' : 'Bookmark'}</button>`;
+}
+function matchExplanation(p) {
+  const b = p.matchBreakdown;
+  if (!b) return p.matchReason ? `<p class="match-reason">${escape(p.matchReason)}</p>` : '';
+  return `<section class="match-explanation"><h4>Why You Match</h4>${b.fallback ? '<p class="muted">Broader suggestion; exact alignment is not confirmed.</p>' : ''}<p><strong>Skill coverage:</strong> ${escape(b.yourCoverage.join(', ') || 'Unclassified')} + ${escape(b.candidateCoverage.join(', ') || 'Unclassified')}. Adds ${escape(b.complementarySkills.join(', ') || 'no distinct listed skills')}.</p><p><strong>Hackathon domains:</strong> ${escape(b.sharedDomains.join(', ') || 'No shared domains listed')}.</p><p><strong>Availability:</strong> ${escape(b.availability)}.</p><p class="muted">Skills and availability are self-reported.</p></section>`;
+}
+function proofPills(proof) {
+  const repos = proof.evidence?.github?.repos || [], totals = {};
+  for (const repo of repos) for (const [language, bytes] of Object.entries(repo.languages || {})) totals[language] = (totals[language] || 0) + Number(bytes || 0);
+  const languages = Object.entries(totals).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([name]) => name);
+  const lc = proof.evidence?.leetcode, projects = proof.evidence?.projectLinks;
+  const pills = [`${repos.length} GitHub repos sampled`, ...languages.map(l => `GitHub: ${l}`), `${repos.reduce((n, r) => n + (r.sampledAuthorCommits || 0), 0)} sampled author commits`];
+  if (lc?.status === 'live') pills.push(...(lc.solved || []).map(c => `LeetCode ${c.difficulty}: ${c.count}`));
+  else pills.push('LeetCode: no live counts');
+  if (projects) pills.push(`${projects.demos} submitted demos`, `${projects.videos} submitted videos`);
+  return `<div class="evidence-pills">${tags(pills)}<p class="muted">Public-source snapshot at verification time; linked account ownership is unconfirmed. Demo/video links and listed skills are self-reported, not verified deployments.</p>${repos.length ? `<details><summary>Sampled repositories</summary><div class="card-links">${repos.slice(0, 3).map(r => link(r.url, r.id)).join('')}</div></details>` : ''}</div>`;
 }

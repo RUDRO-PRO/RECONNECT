@@ -13,10 +13,15 @@ function evidence(user, candidate) {
   if (interests.length) reasons.push(`shares your interest in ${interests.slice(0, 2).join(", ")}`);
   if (domains.length) reasons.push(`wants to build in ${domains.slice(0, 2).join(", ")}`);
   if (!reasons.length && common.length) reasons.push(`Shares your ${common.slice(0, 3).join(", ")} skills for a collaborative build`);
-  return { score, reason: reasons.join("; ") + "." };
+  const available = p => p.hackathonAvailability?.available === true || (!p.hackathonAvailability && p.availabilityStatus === 'Open to Hackathons & Dev Groups');
+  const coverage = p => require('./squadBalance').skillRoles(p);
+  return { score, reason: reasons.length ? reasons.join("; ") + "." : 'Exploratory suggestion: no shared domain or complementary skill signal is recorded. Review their profile before connecting.',
+    matchBreakdown: { complementarySkills: additions, yourCoverage: coverage(user), candidateCoverage: coverage(candidate), sharedDomains: domains,
+      availability: available(user) && available(candidate) ? 'Both available for hackathons' : available(candidate) ? 'Builder available; your availability is not confirmed' : 'Builder availability is not confirmed; ask before planning',
+      fallback: !additions.length || !domains.length || !available(candidate) } };
 }
 function localRank(user, candidates) {
-  return candidates.map(c => ({ ...c, ...evidence(user, c) })).filter(c => c.score > 0)
+  return candidates.map(c => ({ ...c, ...evidence(user, c) }))
     .sort((a, b) => b.score - a.score || String(a._id).localeCompare(String(b._id)))
     .slice(0, 5).map(({ score, reason, ...c }) => ({ ...c, matchReason: reason }));
 }
@@ -30,7 +35,8 @@ function parseResult(raw, candidates, user) {
     if (!candidate || seen.has(match.id) || typeof match.reason !== "string" || !match.reason.trim() || !evidence(user, candidate).score) throw Error("Invalid ranking");
     seen.add(match.id);
     // Explain only facts from persisted profiles, never provider diagnostics or invented credentials.
-    return { ...candidate, matchReason: evidence(user, candidate).reason };
+    const facts = evidence(user, candidate);
+    return { ...candidate, matchReason: facts.reason, matchBreakdown: facts.matchBreakdown };
   });
 }
 async function rankComplementaryBuilders(userProfile, candidates, options = {}) {

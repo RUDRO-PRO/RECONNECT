@@ -1,3 +1,5 @@
+import { confirmRemoval } from "./confirmRemoval.js";
+import { shortlist } from "./shortlist.js";
 import { connectionPage, connectionRow } from './connections.js';
 import "./pwa.js";
 import { createApiClient, createRequest } from "./apiClient.js";
@@ -618,13 +620,19 @@ document.addEventListener("click", (event) => {
   navigate(a.getAttribute("href"));
 });
 function renderProfiles() {
-  if (!state.directoryLoaded) return;
-  if (state.profiles.length) {
-    $("profiles").innerHTML = state.profiles
+  if (!state.directoryLoaded && !state.savedBuildersOnly) return;
+  const profiles = state.savedBuildersOnly ? shortlist.list(state.user?.id, 'builders') : state.profiles;
+  if (state.savedBuildersOnly) {
+    $('directory-status').textContent = `${profiles.length} saved builders on this browser (snapshots; open a profile for current details).`;
+    $('profiles-more').hidden = true;
+  }
+  if (profiles.length) {
+    $("profiles").innerHTML = profiles
       .map((p) => profileCard(p, state))
       .join("");
     return;
   }
+  if (state.savedBuildersOnly) { $('profiles').innerHTML = '<p class="empty">No saved builders yet. Bookmark a builder to shortlist them here.</p>'; return; }
   const filtered = [
     "search",
     "filter-skill",
@@ -658,7 +666,7 @@ async function loadProfiles(append = false) {
     profilePage = nextPage; $("profiles-more").hidden = profiles.length < 30;
     state.directoryLoaded = true;
     renderProfiles();
-    $("directory-status").textContent =
+    if (!state.savedBuildersOnly) $("directory-status").textContent =
       `${state.profiles.length} builder${state.profiles.length === 1 ? "" : "s"} found`;
   } catch (error) {
     if (version !== requestVersion) return;
@@ -691,6 +699,7 @@ async function match() {
     toast("Publish a profile so we can match your skills.");
     return openProfile();
   }
+  state.savedBuildersOnly = false; $("saved-builders").setAttribute("aria-pressed", "false");
   navigate("/match");
   const version = ++requestVersion;
   $("match").disabled = true;
@@ -774,9 +783,11 @@ $("add-project").onclick = () => {
   $("project-rows").insertAdjacentHTML("beforeend", projectRow());
   $("project-rows").lastElementChild.querySelector("input").focus();
 };
-$("profile-dialog").addEventListener("click", (e) => {
-  const button = e.target.closest("[data-remove-row]");
-  if (button) button.closest(".repeater").remove();
+$("profile-dialog").addEventListener("click", async e => {
+  const button = e.target.closest('[data-remove-row]'); if (!button) return;
+  const row = button.closest('.repeater'), token = state.token;
+  const name = row.querySelector('[data-field="title"], [data-field="name"]')?.value || 'untitled draft item';
+  if (await confirmRemoval(name, 'This removes the item from your profile draft. Save the profile to publish this change.') && token === state.token && row.isConnected) row.remove();
 });
 $("profile-form").onsubmit = async (event) => {
   event.preventDefault();
@@ -837,11 +848,13 @@ $("profile-form").onsubmit = async (event) => {
   }
 };
 function askDelete(title, description, action) {
-  deleteAction = action;
+  const token = state.token;
+  deleteAction = () => { if (token !== state.token) throw Error("Your session changed. Reopen the confirmation."); return action(); };
   $("delete-title").textContent = title;
   $("delete-description").textContent = description;
   $("delete-error").textContent = "";
   $("delete-dialog").showModal();
+  $("delete-dialog").querySelector('[data-close="delete-dialog"]').focus();
 }
 $("confirm-delete").onclick = async () => {
   $("confirm-delete").disabled = true;
@@ -858,7 +871,7 @@ document.addEventListener("click", async (event) => {
   if (event.target.closest("[data-edit-profile]")) return openProfile();
   if (event.target.closest("[data-delete-profile]"))
     return askDelete(
-      "Delete your public profile?",
+      `Delete ${state.profile?.fullName || "your public profile"}?`,
       "This removes your published profile and closes your team listings. Your account and existing connections remain.",
       async () => {
         await api(`/profiles/${state.profile._id}`, { method: "DELETE" });
@@ -881,7 +894,7 @@ async function connectBuilder(button) {
     toast("Publish your profile before connecting.");
     return openProfile();
   }
-  const note = await social.requestNote();
+  const note = await social.requestNote(state.profiles.find(p => p.userId === button.dataset.invite) || state.viewProfile || {});
   if (note === null) return;
   button.disabled = true;
   try {
@@ -941,6 +954,11 @@ function renderNotifications() {
         )
         .join("")
     : '<p class="muted">No notifications yet. Invitations will appear here.</p>';
+  [...$('notification-list').querySelectorAll('.notification')].forEach((article, i) => {
+    const n = state.notifications[i], badge = document.createElement('span'); badge.className = 'tag';
+    badge.textContent = ({ invitation: 'Connection Invite', team_invite: 'Team Invite', team_join_request: 'Team Join Request', accepted: 'Accepted', rejected: 'Declined' })[n.type] || (n.status === 'accepted' ? 'Accepted' : 'System');
+    article.prepend(badge);
+  });
 }
 function renderConnections() {
   const result = connectionPage(connectionPeople, $('connections-search').value, connectionPageNumber);
@@ -969,7 +987,7 @@ async function fetchNotifications() {
   const token = state.token;
   try {
     const revision = connectionRevision;
-    const { notifications, invitations, connections, ...summary } = await api('/social/sync');
+    const { notifications, invitations, connections, ...summary } = await api('/social/sync', { fresh: true });
     if (token !== state.token || revision !== connectionRevision) return;
     state.unreadNotifications = summary.unreadNotifications;
     state.pendingIncomingInvitations = summary.pendingIncomingInvitations;
@@ -1012,6 +1030,13 @@ async function openNotifications() {
       $("notification-status").textContent = error.message;
     }
 }
+$('notifications-title').insertAdjacentHTML('afterend', '<button type="button" id="notifications-read-all">Mark all as read</button>');
+$('notifications-read-all').onclick = async () => {
+  const button = $('notifications-read-all'), token = state.token; button.disabled = true;
+  try { await send('/notifications/read-all'); if (token !== state.token) return; await refreshNotifications(); $('notification-status').textContent = 'All notifications marked as read. Pending invitations still need a response.'; }
+  catch (error) { $('notification-status').textContent = error.message; }
+  finally { button.disabled = false; }
+};
 $("notifications-toggle").onclick = openNotifications;
 $("notifications").addEventListener("close", () =>
   $("notifications-toggle").setAttribute("aria-expanded", "false"),
@@ -1051,7 +1076,7 @@ function renderTeams() {
             ([t.ownerId, t.creatorId, ...(t.members || []).map(m => m.userId)].map(String).includes(state.user?.id)
               ? `<button class="team-workspace-title" data-open-workspace="${escape(t._id)}">${escape(t.name)}</button>`
               : escape(t.name)) +
-            "</h3>" + squadRing(t.squadBalance) + teamControls(t, state) + "<p>" +
+            "</h3>" + squadRing(t.squadBalance, t._id) + teamControls(t, state) + "<p>" +
             escape(t.description) +
             "</p>" +
             tags(t.domains || []) +
@@ -1179,8 +1204,8 @@ $("teams").addEventListener("click", (event) => {
   if (edit) openTeam(state.teams.find((t) => t._id === edit.dataset.editTeam));
   if (del)
     askDelete(
-      "Delete this team listing?",
-      "This removes the team from the directory. Existing connections remain.",
+      `Delete ${state.teams.find(t => t._id === del.dataset.deleteTeam)?.name || "this team"}?`,
+      "This deletes the team, its discussion, assets, milestones and team notifications. Existing connections remain.",
       async () => {
         await api(`/teams/${del.dataset.deleteTeam}`, { method: "DELETE" });
         await loadTeams();
@@ -1416,7 +1441,7 @@ document.addEventListener('click', event => {
   const person = connectionPeople.find(p => p.id === button.dataset.removeConnection); if (!person) return;
   removingConnection = person.id;
   $('remove-connection-prompt').textContent = `Are you sure you want to remove ${person.name} from your connections?`;
-  $('remove-connection-form').reset(); $('remove-connection-error').textContent = ''; $('remove-connection').showModal();
+  $('remove-connection-form').reset(); $('remove-connection-error').textContent = ''; $('remove-connection').showModal(); $('cancel-remove-connection').focus();
 });
 $('remove-connection-form').onsubmit = async event => {
   event.preventDefault(); const token = state.token, other = removingConnection;
@@ -1484,4 +1509,47 @@ document.addEventListener('click', async event => {
     toast(proof.verified ? 'Public evidence checked. Role assessment saved.' : proof.summary);
   } catch (error) { toast(error.message + (error.retryAfter ? ` Retry in ${error.retryAfter} seconds.` : '')); }
   finally { button.disabled = false; button.textContent = 'Verify public work'; }
+});
+
+$('saved-builders').onclick = () => {
+  const y = scrollY;
+  state.savedBuildersOnly = !state.savedBuildersOnly;
+  $('saved-builders').setAttribute('aria-pressed', String(state.savedBuildersOnly));
+  $('profiles-more').hidden = state.savedBuildersOnly || state.profiles.length < 30;
+  renderProfiles(); window.scrollTo(0, y);
+};
+document.addEventListener('click', async event => {
+  const savedFilter = event.target.closest('[data-saved-projects]');
+  if (savedFilter) { const y = scrollY; state.savedProjectsOnly = !state.savedProjectsOnly; state.contentPageNumber = 1; await loadContent(); window.scrollTo(0, y); return; }
+  const button = event.target.closest('[data-bookmark]');
+  if (!button) return;
+  const kind = button.dataset.bookmark, id = button.dataset.bookmarkId;
+  const source = kind === 'builders' ? [...state.profiles, ...(state.squadCandidates || [])] : state.showcaseItems || [];
+  const item = [...source, ...shortlist.list(state.user?.id, kind)].find(p => String(kind === 'builders' ? p._id : p.id) === id);
+  if (!item) return;
+  const y = scrollY;
+  try {
+    const saved = shortlist.toggle(state.user?.id, kind, item);
+    button.setAttribute('aria-pressed', String(saved));
+    button.setAttribute('aria-label', saved ? 'Remove from shortlist' : 'Bookmark');
+    button.querySelector('svg').setAttribute('fill', saved ? 'currentColor' : 'none');
+    button.lastChild.textContent = saved ? ' Saved' : ' Bookmark';
+    if (kind === 'builders' && state.savedBuildersOnly) renderProfiles();
+    if (kind === 'projects' && state.savedProjectsOnly) await loadContent();
+    window.scrollTo(0, y);
+  } catch { toast('Could not save this shortlist. Check browser storage permissions or remove an older item.'); }
+});
+document.addEventListener('click', async event => {
+  const button = event.target.closest('[data-fix-squad]'); if (!button) return;
+  if (!state.user) { event.preventDefault(); return openAuth(() => button.isConnected && button.click()); }
+  const panel = button.nextElementSibling, token = state.token;
+  if (panel.dataset.loading) return;
+  panel.dataset.loading = 'true'; panel.textContent = 'Finding builders who fill missing roles…';
+  try {
+    const result = await api(`/teams/${encodeURIComponent(button.dataset.fixSquad)}/recommendations`);
+    if (!panel.isConnected || token !== state.token) return;
+    state.squadCandidates = result.recommendations.map(r => r.profile);
+    panel.innerHTML = `<p class="muted">${escape(result.note)}</p>` + (result.recommendations.map(r => `<section><h4>${r.currentScore} → ${r.projectedScore} (+${r.boost})</h4><p>Fills: ${escape(r.fills.join(', '))}</p>${profileCard(r.profile, state)}</section>`).join('') || '<p>No available builder in the current candidate sample improves missing-role coverage. Try updating skills or checking back later.</p>');
+  } catch (error) { panel.textContent = error.message; }
+  finally { delete panel.dataset.loading; }
 });

@@ -8,7 +8,7 @@ test('one adaptive poller pauses hidden/offline, never overlaps and backs off fa
   const poller = createPoller({ active: () => chat, background: async () => { backgrounds++; }, document, events, navigator,
     setTimer: (fn, ms) => { timers.set(++id, { fn, ms }); return id; }, clearTimer: id => timers.delete(id) });
   const fire = () => { const [id, timer] = [...timers][0]; timers.delete(id); return timer.fn(); };
-  assert.equal([...timers.values()][0].ms, 45000); await fire(); assert.equal(backgrounds, 1);
+  assert.equal([...timers.values()][0].ms, 5000); await fire(); assert.equal(backgrounds, 1);
   chat = () => { polls++; return new Promise(r => { resolvePoll = r; }); }; poller.wake(); assert.equal(timers.size, 1); assert.equal([...timers.values()][0].ms, 3000);
   const pending = fire(); poller.wake(); assert.equal(timers.size, 0); assert.equal(polls, 1);
   document.hidden = true; handlers.visibilitychange(); resolvePoll(); await pending; assert.equal(timers.size, 0);

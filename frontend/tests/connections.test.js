@@ -25,7 +25,7 @@ test('remove opens a named prompt; Cancel sends nothing; Confirm sends reason an
   const block = source.slice(source.indexOf('// Removal reasons'), source.indexOf('// Project submissions'));
   const elements = new Map(), listeners = {}, sent = [];
   const button = { disabled: false };
-  const $ = id => { if (!elements.has(id)) elements.set(id, { open: false, textContent: '', reset() {}, showModal() { this.open = true; }, close() { this.open = false; }, querySelector: () => button }); return elements.get(id); };
+  const $ = id => { if (!elements.has(id)) elements.set(id, { open: false, textContent: '', focus() {}, reset() {}, showModal() { this.open = true; }, close() { this.open = false; }, querySelector: () => button }); return elements.get(id); };
   const context = vm.createContext({ $, document: { body: { insertAdjacentHTML(position, html) { assert.match(html, />Confirm</); assert.match(html, /name="reason" required/); } }, addEventListener: (name, fn) => { listeners[name] = fn; } },
     state: { user: { id: 'me' }, token: 'token', invitations: [] }, connectionPeople: [{ id: 'other', name: 'Alex' }], connectionRevision: 0,
     FormData: class { *[Symbol.iterator]() { yield ['reason', 'No longer collaborating']; yield ['note', 'Finished']; } },

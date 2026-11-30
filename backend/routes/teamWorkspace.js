@@ -17,7 +17,7 @@ function assetUrl(value) {
 }
 function memberFilter(req) { return { _id: validId(req.params.teamId), $or: [{ ownerId: req.user._id }, { creatorId: req.user._id }, { 'members.userId': req.user._id }] }; }
 async function member(req, full = false) {
-  const team = await Team.findOne(memberFilter(req)).select(full ? 'name description techStack event hackathonName ownerId creatorId members projectState progressPercent currentSprintGoal milestones assets._id assets.title assets.caption assets.uploadedBy assets.uploadedByName assets.createdAt' : '_id').lean();
+  const team = await Team.findOne(memberFilter(req)).select(full ? 'name description techStack event hackathonName ownerId creatorId members projectState progressPercent currentSprintGoal milestones assets._id assets.title assets.caption assets.kind assets.uploadedBy assets.uploadedByName assets.createdAt' : '_id').lean();
   if (!team) fail(403, 'Only team members can access this workspace.');
   return team;
 }
@@ -61,15 +61,21 @@ function installTeamWorkspace(app, auth, options = {}) {
   app.patch('/api/teams/:teamId/progress', auth, route(async (req, res) => {
     await member(req);
     const body = req.body, set = {}, update = {};
-    if (body.projectState !== undefined) { if (!states.includes(body.projectState)) bad('Choose a valid project stage.'); set.projectState = body.projectState; }
+    if (body.projectState !== undefined) { if (!states.includes(body.projectState)) bad('Choose a valid project stage.'); set.projectState = body.projectState; if (body.progressPercent === undefined) set.progressPercent = states.indexOf(body.projectState) * 25; }
     if (body.progressPercent !== undefined) { if (typeof body.progressPercent !== 'number' || !Number.isFinite(body.progressPercent) || body.progressPercent < 0 || body.progressPercent > 100) bad('Progress must be between 0 and 100.'); set.progressPercent = body.progressPercent; }
     if (body.currentSprintGoal !== undefined) set.currentSprintGoal = text(body.currentSprintGoal, 'Sprint goal', 1000);
     const filter = memberFilter(req);
     if (body.milestone) {
       if (body.milestone._id) {
         filter['milestones._id'] = validId(body.milestone._id);
-        if (typeof body.milestone.completed !== 'boolean') bad('Milestone completion must be true or false.');
-        set['milestones.$.completed'] = body.milestone.completed; set['milestones.$.updatedAt'] = new Date();
+        if (body.milestone.completed !== undefined) {
+          if (typeof body.milestone.completed !== 'boolean') bad('Milestone completion must be true or false.');
+          set['milestones.$.completed'] = body.milestone.completed;
+        }
+        if (body.milestone.title !== undefined) set['milestones.$.title'] = text(body.milestone.title, 'Milestone', 200, true);
+        if (body.milestone.assigneeName !== undefined) set['milestones.$.assigneeName'] = text(body.milestone.assigneeName, 'Assignee', 100);
+        if (!Object.keys(set).some(k => k.startsWith('milestones.'))) bad('Provide a milestone change.');
+        set['milestones.$.updatedAt'] = new Date();
       } else {
         filter['milestones.199'] = { $exists: false };
         update.$push = { milestones: { title: text(body.milestone.title, 'Milestone', 200, true), assigneeName: text(body.milestone.assigneeName, 'Assignee', 100), completed: false, updatedAt: new Date() } };
@@ -91,7 +97,9 @@ function installTeamWorkspace(app, auth, options = {}) {
     await member(req);
     const imageUrl = assetUrl(req.body.imageUrl);
     if (!imageUrl) bad('Attach an image or provide an asset URL.');
-    const asset = { title: text(req.body.title, 'Title', 150, true), caption: text(req.body.caption, 'Caption', 1000), imageUrl, uploadedBy: req.user._id, uploadedByName: req.user.name, createdAt: new Date() };
+    const kind = imageUrl.startsWith('data:image/') ? 'image' : req.body.kind || 'link';
+    if (!['image', 'architecture', 'figma', 'repo', 'video', 'link'].includes(kind)) bad('Choose a valid asset type.');
+    const asset = { title: text(req.body.title, 'Title', 150, true), caption: text(req.body.caption, 'Caption', 1000), imageUrl, kind, uploadedBy: req.user._id, uploadedByName: req.user.name, createdAt: new Date() };
     // Keep embedded image storage comfortably below MongoDB's document limit.
     const result = await Team.updateOne({ ...memberFilter(req), 'assets.7': { $exists: false } }, { $push: { assets: asset } }, { runValidators: true });
     if (!result.matchedCount) fail(409, 'This team has eight assets. Remove one before adding another.');

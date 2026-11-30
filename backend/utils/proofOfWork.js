@@ -63,7 +63,9 @@ async function collect(p, options = {}) {
       }
     } catch { /* Optional source: never invent stats or block GitHub evidence. */ }
   }
-  return { github: { login: account.login, url: `https://github.com/${account.login}`, repos: evidence, scope: 'Up to 6 non-fork owned repositories from 30 recently pushed repos; up to 30 author-filtered commits per repo in the last 90 days.' }, linkedin: { url: p.linkedinUrl || '', status: p.linkedinUrl ? 'supplied_link_only' : 'not_supplied' }, leetcode };
+  const projects = p.projects || [];
+  const projectLinks = { demos: projects.filter(p => p.liveUrl).length, videos: projects.filter(p => p.videoUrl).length, status: 'self_reported_not_checked' };
+  return { projectLinks, github: { login: account.login, url: `https://github.com/${account.login}`, repos: evidence, scope: 'Up to 6 non-fork owned repositories from 30 recently pushed repos; up to 30 author-filtered commits per repo in the last 90 days.' }, linkedin: { url: p.linkedinUrl || '', status: p.linkedinUrl ? 'supplied_link_only' : 'not_supplied' }, leetcode };
 }
 function parseRole(raw, evidence) {
   const value = JSON.parse(raw), refs = evidence.github.repos;

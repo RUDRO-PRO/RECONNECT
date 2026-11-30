@@ -39,6 +39,7 @@ test('removal persists, replies stay in their conversation, and ideation require
   const message = await request(`/messages/${users[1].id}`, 0, { text: 'Original' });
   const reply = await request(`/messages/${users[0].id}`, 1, { text: 'Reply', replyToId: message.data._id });
   assert.equal(reply.status, 201); assert.equal(reply.data.replyTo.text, 'Original');
+  assert.ok(reply.data.replyTo.author);
   const team = await Team.create({ ownerId: users[0]._id, name: 'Team', event: 'Hackathon', description: 'Build', openSlots: 2 });
   const path = `/teams/${team.id}`;
   assert.equal((await request(path + '/messages', 0, { text: 'Invalid', replyToId: message.data._id })).status, 400);

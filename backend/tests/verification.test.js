@@ -42,6 +42,12 @@ test('complementary squads outrank duplicates; one member cannot fill every cove
   assert.ok(calculate(team, diverse).score > calculate(team, duplicates).score);
   assert.equal(calculate({ ownerId: 'a' }, [{ userId: 'a', skills: ['React', 'Python', 'Docker'] }]).breakdown.coverage, 20);
   assert.equal(calculate({}, []).score, 0);
+  const base = { ownerId: 'a', members: [{ userId: 'a' }] }, member = { userId: 'a', skills: ['React'] };
+  const suggestions = require('../utils/squadBalance').recommend(base, [member], [member, { _id: 'b', userId: 'b', skills: ['Python'] }, { _id: 'c', userId: 'c', skills: ['React'] }]);
+  assert.equal(suggestions.length, 1); assert.equal(suggestions[0].profile.userId, 'b');
+  assert.ok(suggestions[0].fills.includes('Backend / AI'));
+  assert.equal(suggestions[0].projectedScore, calculate({ ...base, members: [...base.members, { userId: 'b' }] }, [member, suggestions[0].profile]).score);
+  assert.equal(base.members.length, 1);
 });
 test('owner-only verification persists, edits invalidate badges, and team scores follow current membership', async t => {
   const db = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
@@ -67,11 +73,19 @@ test('owner-only verification persists, edits invalidate badges, and team scores
   const team = await Team.create({ ownerId: users[0]._id, name: 'Squad', event: 'Hackathon', description: 'Demo', openSlots: 2 });
   const before = (await withScores([team.toObject()]))[0].squadBalance.score;
   await Profile.create([{ userId: users[1]._id, fullName: 'Backend', skills: [{ name: 'Python' }] }, { userId: users[2]._id, fullName: 'Infra', skills: [{ name: 'Docker' }] }]);
+  await Profile.updateMany({ userId: { $in: users.slice(1).map(u => u._id) } }, { $set: { 'hackathonAvailability.available': true } });
+  assert.equal((await request(`/teams/${team.id}/recommendations`, undefined, false)).status, 401);
+  const recommended = await request(`/teams/${team.id}/recommendations`);
+  assert.equal(recommended.status, 200); assert.equal(recommended.data.recommendations.length, 2);
+  assert.ok(recommended.data.recommendations.every(r => r.currentScore === before && r.projectedScore > before && r.fills.length));
+  const privateTeam = await Team.create({ ownerId: users[1]._id, name: 'Private', event: 'Hack', description: 'Closed', openSlots: 1, status: 'closed' });
+  assert.equal((await request(`/teams/${privateTeam.id}/recommendations`)).status, 404);
   await Team.updateOne({ _id: team._id }, { $set: { members: users.map(u => ({ userId: u._id })) } });
   const after = await request(`/teams/${team.id}/balance`);
   assert.ok(after.data.score > before); assert.ok(after.data.score <= 100);
   assert.equal((await request('/teams')).data[0].squadBalance.score, after.data.score);
   assert.equal((await request(`/teams/${team.id}/workspace`)).data.squadBalance.score, after.data.score);
+  assert.equal((await request(`/teams/${team.id}/recommendations`)).data.recommendations.length, 0);
   const changed = await request('/profiles', { ...input, skills: ['Python'] });
   assert.equal(changed.data.proofVerification, null);
   const stale = { ...persisted, proofVerification: { ...persisted.proofVerification, checkedAt: new Date(0) } };

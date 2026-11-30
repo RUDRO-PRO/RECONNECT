@@ -6,6 +6,10 @@ const categories = [
   ['Product / Pitch / Infra', /product|pitch|design|devops|systems|infra|docker|kubernetes|aws|cloud|research/i],
 ];
 function memberIds(team) { return [...new Set([team.ownerId, team.creatorId, ...(team.members || []).map(m => m.userId)].filter(Boolean).map(String))]; }
+function skillRoles(profile) {
+  const skills = (profile?.skills || []).map(s => typeof s === 'string' ? s : s.name).join(' ');
+  return categories.filter(([, re]) => re.test(skills)).map(([name]) => name);
+}
 function calculate(team, profiles) {
   const members = memberIds(team).map(id => {
     const p = profiles.find(p => String(p.userId) === id), proof = currentProof(p);
@@ -30,7 +34,7 @@ function calculate(team, profiles) {
   const coverage = covered.length * 20, complementarySkills = pairs ? Math.round(20 * diversity / pairs) : 0;
   const proofSignals = members.length ? Math.round(20 * members.filter(m => m.verified).length / members.length) : 0;
   const missing = categories.filter((_, i) => !covered.includes(i)).map(([name]) => name);
-  return { score: coverage + complementarySkills + proofSignals, breakdown: { coverage, complementarySkills, proofSignals }, memberCount: members.length,
+  return { score: coverage + complementarySkills + proofSignals, breakdown: { coverage, complementarySkills, proofSignals }, missingRoles: missing, memberCount: members.length,
     suggestion: missing.length ? `Add distinct builders for ${missing.join(' and ')}.` : proofSignals < 20 ? 'Role coverage is balanced. Verify more members’ public work.' : 'Balanced role coverage and public evidence. Review the team’s project fit.',
     basis: 'Coverage 60 + complementary stated skills 20 + current evidence-backed roles 20. A heuristic, not a performance guarantee.' };
 }
@@ -39,4 +43,12 @@ async function withScores(teams, suppliedProfiles) {
   const profiles = suppliedProfiles ?? await Profile.find({ userId: { $in: [...new Set(teams.flatMap(memberIds))] } }).select('userId skills githubUrl linkedinUrl leetcodeUrl proofVerification').lean();
   return teams.map(t => ({ ...t, squadBalance: calculate(t, profiles) }));
 }
-module.exports = { calculate, withScores, memberIds };
+function recommend(team, profiles, candidates) {
+  const current = calculate(team, profiles), existing = new Set(memberIds(team));
+  return candidates.filter(p => !existing.has(String(p.userId))).map(p => {
+    const projected = calculate({ ...team, members: [...(team.members || []), { userId: p.userId, role: '' }] }, [...profiles, p]);
+    return { profile: p, currentScore: current.score, projectedScore: projected.score, boost: projected.score - current.score,
+      fills: projected.breakdown.coverage > current.breakdown.coverage ? current.missingRoles.filter(role => !projected.missingRoles.includes(role)) : [] };
+  }).filter(r => r.boost > 0 && r.fills.length).sort((a, b) => b.boost - a.boost || String(a.profile._id).localeCompare(String(b.profile._id))).slice(0, 5);
+}
+module.exports = { calculate, withScores, memberIds, skillRoles, recommend };

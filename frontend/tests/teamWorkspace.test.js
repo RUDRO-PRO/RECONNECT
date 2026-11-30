@@ -8,7 +8,7 @@ import { escape, squadRing } from '../src/ui.js';
 test('workspace sends optimistically, reconciles polling, preserves drafts, and cleans up polling', async () => {
   const elements = new Map(), timers = new Map(), listeners = new Map(); let timerId = 0, resolveSend; const sent = [];
   const $ = id => {
-    if (!elements.has(id)) elements.set(id, { innerHTML: '', textContent: '', hidden: false, open: false, value: '', style: {}, scrollHeight: 100, scrollTop: 0, clientHeight: 100,
+    if (!elements.has(id)) elements.set(id, { dataset: {}, innerHTML: '', textContent: '', hidden: false, open: false, value: '', style: {}, scrollHeight: 100, scrollTop: 0, clientHeight: 100,
       elements: Object.fromEntries(['idea', 'stack', 'text', 'image', 'title', 'caption', 'imageUrl', 'progressPercent', 'currentSprintGoal', 'assigneeName'].map(name => [name, { value: '', files: [] }])),
       reset() { for (const el of Object.values(this.elements)) { el.value = ''; el.files = []; } },
       insertAdjacentHTML() {}, replaceChildren() { this.innerHTML = ''; }, setAttribute() {}, addEventListener() {}, querySelector() { return { disabled: false }; },

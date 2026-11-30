@@ -223,6 +223,10 @@ function createApp(options = {}) {
       res.json({ success: true });
     }),
   );
+  app.post('/api/notifications/read-all', auth, route(async (req, res) => {
+    const result = await Notification.updateMany({ recipientId: req.user._id, read: false }, { $set: { read: true } });
+    res.json({ success: true, updated: result.modifiedCount });
+  }));
   app.post(
     "/api/notifications/:id/respond",
     auth,
@@ -286,7 +290,7 @@ function createApp(options = {}) {
         $or: [{ senderId: req.user._id }, { receiverId: req.user._id }],
       }).lean();
       const excluded = invitations.flatMap((i) => [i.senderId, i.receiverId]);
-      const candidateRecords = await Profile.find({
+      let candidateRecords = await Profile.find({
         userId: { $nin: [req.user._id, ...excluded] },
         $or: [
           { "hackathonAvailability.available": true },
@@ -299,6 +303,8 @@ function createApp(options = {}) {
         .sort({ createdAt: -1 })
         .limit(100).select("-projects -about -avatar -proofOfWork")
         .lean();
+      if (!candidateRecords.length) candidateRecords = await Profile.find({ userId: { $nin: [req.user._id, ...excluded] } })
+        .sort({ createdAt: -1 }).limit(100).select('-projects -about -avatar -proofOfWork').lean();
       const candidates = candidateRecords.map(normalizeProfile);
       if (!candidates.length) return res.json([]);
       const { rankComplementaryBuilders } = require("./utils/aiMatchmaker");

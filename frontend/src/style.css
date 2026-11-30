@@ -1740,6 +1740,15 @@ kbd {
 .builder-card .card-footer, .builder-card .card-evidence { position: relative; z-index: 1; }
 .builder-card:focus-within { outline: 2px solid var(--ink); outline-offset: 3px; }
 .builder-card .availability { color: var(--muted); }
+.builder-card > .bookmark-toggle, .showcase-card > .bookmark-toggle { position: relative; z-index: 1; align-self: flex-end; width: auto; margin: 0 0 8px; display: inline-flex; align-items: center; gap: 6px; }
+.bookmark-toggle[aria-pressed="true"], #saved-builders[aria-pressed="true"], [data-saved-projects][aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.match-explanation { border-top: 1px solid var(--line); font-size: 12px; }
+.match-explanation h4 { margin-bottom: 6px; }
+.evidence-pills .tags { gap: 4px; }
+.evidence-pills .tag { font-size: 11px; }
+.fix-squad { margin-top: 12px; }
+.fix-squad > summary { cursor: pointer; font-weight: 600; }
+.fix-squad > div { max-height: 60vh; overflow-y: auto; }
 .builder-card .builder-role { font-size: 14px; font-weight: 600; color: var(--ink); margin: 8px 0 4px; }
 .builder-card .builder-institution { font-size: 13px; font-weight: 400; color: var(--muted); margin: 0 0 12px; }
 .builder-card > .tags { gap: 6px; align-items: center; }
@@ -1874,6 +1883,11 @@ dialog { overscroll-behavior: contain; }
 .workspace-milestone input { width: 20px; height: 20px; }
 .workspace-milestone input:checked + span { text-decoration: line-through; opacity: .6; }
 .workspace-task { display: grid; grid-template-columns: 2fr 1fr auto; gap: 12px; align-items: end; margin-top: 20px; }
+.icebreakers { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.icebreakers button { font-size: 12px; padding: 6px 10px; border-radius: 999px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
+.workspace-milestone button { margin-left: auto; }
+#notifications-read-all { font-size: 12px; margin-top: 8px; }
+#confirm-removal { z-index: 10; }
 .workspace-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 18px; }
 .workspace-asset { border: 1px solid #80808040; border-radius: 12px; padding: 12px; overflow: hidden; }
 .workspace-asset > button { display: grid; width: 100%; gap: 10px; text-align: left; }

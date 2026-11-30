@@ -14,6 +14,11 @@ test("unconfigured providers use deterministic complementary ranking without net
   assert.equal(matches[0]._id, "backend"); assert.match(matches[0].matchReason, /node.js.*mongodb.*climate/i);
   assert.deepEqual(matches, localRank(user, candidates));
   assert.deepEqual(await rankComplementaryBuilders(user, [], { providers: [] }), []);
+  assert.deepEqual(matches[0].matchBreakdown.yourCoverage, ['Frontend']);
+  assert.ok(matches[0].matchBreakdown.candidateCoverage.includes('Backend / AI'));
+  const broader = await rankComplementaryBuilders(user, [{ _id: 'empty', userId: 'new', skills: [] }], { providers: [] });
+  assert.equal(broader.length, 1); assert.equal(broader[0].matchBreakdown.fallback, true);
+  assert.match(broader[0].matchBreakdown.availability, /not confirmed/);
 });
 test("cloud providers cascade in strict order and do not expose provider reasoning", async () => {
   const calls = [];

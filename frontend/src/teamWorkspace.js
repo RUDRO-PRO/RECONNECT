@@ -1,8 +1,11 @@
+import { confirmRemoval } from "./confirmRemoval.js";
 import { installReplies, replyMarkup } from './replies.js';
 import { mergeMessages, cursorQuery } from "./messages.js";
 import { $, escape, avatar, safeUrl, squadRing } from './ui.js';
 import { compressPhoto } from './photo.js';
 const stages = ['Ideation', 'Architecture & Design', 'Building MVP', 'Testing & Polish', 'Pitch Ready'];
+const stageLabels = ['Ideation', 'Architecture', 'MVP Build', 'Testing & Polish', 'Pitch Ready'];
+const imageAsset = a => a.kind === 'image' || /^data:image\//.test(a.imageUrl || '') || /\.(png|jpe?g|webp|gif)(?:[?#]|$)/i.test(a.imageUrl || '');
 const mediaUrl = value => /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(value || '') ? value : safeUrl(value);
 export function installTeamWorkspace({ state, api, send, openAuth, toast, onActivity = () => {} }) {
   document.body.insertAdjacentHTML('beforeend', `<dialog id="workspace" class="workspace" aria-labelledby="workspace-title">
@@ -14,9 +17,9 @@ export function installTeamWorkspace({ state, api, send, openAuth, toast, onActi
       <form id="workspace-compose"><label>Message your team<textarea name="text" maxlength="5000" rows="2" placeholder="Share an idea, ask for feedback, keep building..."></textarea></label><div class="toolbar"><label class="workspace-file">Attach image<input name="image" type="file" accept="image/png,image/jpeg,image/webp"></label><button class="primary">Send message</button></div></form></section>
     <section id="workspace-progress" hidden><div id="workspace-stages" class="workspace-stages"></div><div class="workspace-meter"><div id="workspace-bar"></div></div><p id="workspace-percent"></p>
       <form id="workspace-goal"><label>Progress (%)<input name="progressPercent" type="number" min="0" max="100" required></label><label>Current sprint goal<textarea name="currentSprintGoal" maxlength="1000" rows="2" placeholder="What will your team ship next?"></textarea></label><button class="primary">Save progress</button></form>
-      <form id="workspace-ideation"><h3>AI Ideation & Progress</h3><label>Team idea<textarea name="idea" required maxlength="2000"></textarea></label><label>Stack<input name="stack" maxlength="1000"></label><button type="submit">Generate suggestions</button><p id="workspace-ai-status" role="status"></p></form><div id="workspace-ai-result"></div><button id="workspace-apply-ai" type="button" hidden>Use suggested progress in draft</button>
-      <h3>Team milestones</h3><div id="workspace-milestones"></div><form id="workspace-task" class="workspace-task"><label>New milestone<input name="title" required maxlength="200" placeholder="Prepare a working demo"></label><label>Assignee<input name="assigneeName" maxlength="100" placeholder="Team member (optional)"></label><button>Add milestone</button></form></section>
-    <section id="workspace-assets" hidden><div id="workspace-gallery" class="workspace-gallery"></div><h3>Share an asset</h3><p class="muted">Up to 8 shared assets. Upload an image or paste a link.</p><form id="workspace-upload"><label>Title<input name="title" required maxlength="150"></label><label>Caption<textarea name="caption" maxlength="1000" rows="2"></textarea></label><label>Photo or screenshot<input name="image" type="file" accept="image/png,image/jpeg,image/webp"></label><label>Or external asset URL<input name="imageUrl" type="url" placeholder="https://..."></label><button class="primary">Share asset</button></form></section>
+      <form id="workspace-ideation"><h3>AI Sprint / Pitch Helper</h3><label>Team idea<textarea name="idea" required maxlength="2000"></textarea></label><label>Stack<input name="stack" maxlength="1000"></label><button type="submit">Generate sprint / pitch tasks</button><p id="workspace-ai-status" role="status"></p></form><div id="workspace-ai-result"></div><button id="workspace-apply-ai" type="button" hidden>Use suggested progress in draft</button>
+      <h3>Team milestones</h3><div id="workspace-milestones"></div><form id="workspace-task" class="workspace-task"><label>New milestone<input name="title" required maxlength="200" placeholder="Prepare a working demo"></label><label>Assignee<input name="assigneeName" maxlength="100" placeholder="Team member (optional)"></label><button>Add milestone</button><button type="button" id="workspace-task-cancel" hidden>Cancel edit</button></form></section>
+    <section id="workspace-assets" hidden><div id="workspace-gallery" class="workspace-gallery"></div><h3>Share an asset</h3><p class="muted">Up to 8 shared assets. Upload an image or paste a link.</p><form id="workspace-upload"><label>Title<input name="title" required maxlength="150"></label><label>Caption<textarea name="caption" maxlength="1000" rows="2"></textarea></label><label>Photo or screenshot<input name="image" type="file" accept="image/png,image/jpeg,image/webp"></label><label>Asset type<select name="kind"><option value="link">Link</option><option value="architecture">Architecture diagram</option><option value="figma">Figma / UI mock</option><option value="repo">GitHub repository</option><option value="video">Demo video</option><option value="image">Image</option></select></label><label>Or external asset URL<input name="imageUrl" type="url" placeholder="https://..."></label><button class="primary">Share asset</button></form></section>
     </dialog><dialog id="workspace-lightbox" class="workspace-lightbox" aria-label="Asset preview"><button id="workspace-lightbox-close" aria-label="Close preview">×</button><div id="workspace-preview"></div></dialog>`);
   let teamId = null, workspace = null, epoch = 0, chatCursor = null, tab = 'chat', pending = [], goalDirty = false, readVersion = 0, assetImages = new Map();
   const replies = installReplies($('workspace-feed'), $('workspace-compose'), () => workspace?.messages || []);
@@ -33,20 +36,20 @@ export function installTeamWorkspace({ state, api, send, openAuth, toast, onActi
     workspace.assets = (workspace.assets || []).map(a => ({ ...a, imageUrl: a.imageUrl || assetImages.get(a._id) || "" }));
     $('workspace-title').textContent = workspace.name; $('workspace-event').textContent = workspace.hackathonName || workspace.event;
     { const html = workspace.members.map(m => `<button type="button" class="workspace-member" data-message="${escape(String(m.userId))}">${avatar(m)}<span>${escape(m.name || 'Former member')}<small>${escape(m.role || 'Member')}</small></span></button>`).join(''); if ($('workspace-members').innerHTML !== html) $('workspace-members').innerHTML = html; }
-    $('workspace-balance').innerHTML = squadRing(workspace.squadBalance);
+    if (!$('workspace-balance').querySelector?.('.fix-squad[open]')) $('workspace-balance').innerHTML = squadRing(workspace.squadBalance, teamId);
     renderFeed();
-    { const html = stages.map((s, i) => `<button data-work-stage="${i}" aria-pressed="${workspace.projectState === s}" class="${i <= stages.indexOf(workspace.projectState) ? 'reached' : ''}"><span>${i + 1}</span>${escape(s)}</button>`).join(''); if ($('workspace-stages').innerHTML !== html) $('workspace-stages').innerHTML = html; }
+    { const html = stages.map((s, i) => `<button data-work-stage="${i}" aria-pressed="${workspace.projectState === s}" class="${i <= stages.indexOf(workspace.projectState) ? 'reached' : ''}"><span>${i + 1}</span>${escape(stageLabels[i])}</button>`).join(''); if ($('workspace-stages').innerHTML !== html) $('workspace-stages').innerHTML = html; }
     $('workspace-bar').style.width = `${workspace.progressPercent}%`; $('workspace-percent').textContent = `${workspace.progressPercent}% complete · ${workspace.projectState}`;
     if (!goalDirty) { $('workspace-goal').elements.progressPercent.value = workspace.progressPercent; $('workspace-goal').elements.currentSprintGoal.value = workspace.currentSprintGoal || ''; }
-    { const html = (workspace.milestones || []).map(m => `<label class="workspace-milestone"><input type="checkbox" data-work-task="${escape(m._id)}" ${m.completed ? 'checked' : ''}><span>${escape(m.title)}<small>${escape(m.assigneeName || 'Unassigned')}</small></span></label>`).join('') || '<p class="muted">Break your sprint into small, achievable milestones.</p>'; if ($('workspace-milestones').innerHTML !== html) $('workspace-milestones').innerHTML = html; }
-    const gallery = (workspace.assets || []).map(a => `<article class="workspace-asset"><button data-work-preview="${escape(a._id)}">${a.imageUrl ? `<img src="${mediaUrl(a.imageUrl)}" alt="${escape(a.title)}" loading="lazy">` : `<span class="asset-placeholder">Open preview</span>`}<strong>${escape(a.title)}</strong></button><p>${escape(a.caption)}</p><small>Shared by ${escape(a.uploadedByName)}</small><div>${a.imageUrl ? `<a href="${mediaUrl(a.imageUrl)}" target="_blank" rel="noopener noreferrer">Open asset</a>` : `<span class="muted">Loading preview…</span>`}<button data-work-delete="${escape(a._id)}">Remove</button></div></article>`).join('') || '<p class="empty">Give your project a visual home. Share your first screenshot, diagram or demo.</p>';
+    { const html = (workspace.milestones || []).map(m => `<label class="workspace-milestone"><input type="checkbox" data-work-task="${escape(m._id)}" ${m.completed ? 'checked' : ''}><span>${escape(m.title)}<small>${escape(m.assigneeName || 'Unassigned')}</small></span><button type="button" data-work-edit-task="${escape(m._id)}">Edit</button></label>`).join('') || '<p class="muted">Break your sprint into small, achievable milestones.</p>'; if ($('workspace-milestones').innerHTML !== html) $('workspace-milestones').innerHTML = html; }
+    const gallery = (workspace.assets || []).map(a => `<article class="workspace-asset"><button data-work-preview="${escape(a._id)}">${a.imageUrl && imageAsset(a) ? `<img src="${mediaUrl(a.imageUrl)}" alt="${escape(a.title)}" loading="lazy">` : `<span class="asset-placeholder">${escape(a.kind || "Asset link")}</span>`}<strong>${escape(a.title)}</strong></button><p>${escape(a.caption)}</p><small>Shared by ${escape(a.uploadedByName)}</small><div>${a.imageUrl ? `<a href="${mediaUrl(a.imageUrl)}" target="_blank" rel="noopener noreferrer">Open asset</a>` : `<span class="muted">Loading preview…</span>`}<button data-work-delete="${escape(a._id)}">Remove</button></div></article>`).join('') || '<p class="empty">Give your project a visual home. Share your first screenshot, diagram or demo.</p>';
     if ($('workspace-gallery').innerHTML !== gallery) $('workspace-gallery').innerHTML = gallery;
   }
   async function refresh() {
     const version = epoch, token = state.token, read = ++readVersion;
     if (!teamId || !$('workspace').open) return;
     try {
-      const result = await api(`/teams/${teamId}/workspace`);
+      const result = await api(`/teams/${teamId}/workspace`, { fresh: true });
       if (!current(version, token) || read !== readVersion) return;
       $('workspace-earlier').hidden = result.messages.length < 30; workspace = result; chatCursor = result.messages.at(-1) || null; render(); $('workspace-status').textContent = ''; if (tab === 'assets') void loadAssetImages();
     } catch (error) { if (current(version, token)) { $('workspace-status').textContent = error.message; if ([401, 403].includes(error.status)) reset(); } }
@@ -63,19 +66,24 @@ export function installTeamWorkspace({ state, api, send, openAuth, toast, onActi
   function schedule() { onActivity(); }
   async function refreshMessages() {
     const version = epoch, token = state.token;
+    try {
     const [messages, balance] = await Promise.all([api(`/teams/${teamId}/messages${cursorQuery(chatCursor)}`), api(`/teams/${teamId}/balance`)]);
     if (!current(version, token) || !workspace) return;
-    workspace.squadBalance = balance; $('workspace-balance').innerHTML = squadRing(balance);
+    workspace.squadBalance = balance; if (!$('workspace-balance').querySelector?.('.fix-squad[open]')) $('workspace-balance').innerHTML = squadRing(balance, teamId);
     workspace.messages = mergeMessages(workspace.messages, messages);
     if (messages.length) chatCursor = messages.at(-1);
     renderFeed();
+    } catch (error) {
+      if (current(version, token) && [401, 403, 404].includes(error.status)) { reset(); toast(error.message); }
+      throw error;
+    }
   }
   async function open(id) {
     if (!state.user) return openAuth(() => open(id));
     ++epoch; $("dm-dialog")?.close(); $("room-dialog")?.close(); teamId = id; chatCursor = null; assetImages = new Map(); workspace = null; pending = []; goalDirty = false;
     $('workspace-title').textContent = 'Team workspace'; $('workspace-status').textContent = 'Loading your team…';
     for (const id of ['workspace-balance', 'workspace-members', 'workspace-feed', 'workspace-stages', 'workspace-milestones', 'workspace-gallery']) $(id).replaceChildren();
-    $('workspace-goal').reset(); $('workspace-compose').reset(); $('workspace-upload').reset(); $('workspace-task').reset();
+    $('workspace-goal').reset(); $('workspace-compose').reset(); $('workspace-upload').reset(); $('workspace-task').reset(); delete $('workspace-task').dataset.milestoneId; $('workspace-task-cancel').hidden = true; $('workspace-task').querySelector('button').textContent = 'Add milestone';
     $('workspace-ai-result').replaceChildren(); $('workspace-ai-status').textContent = ''; $('workspace-apply-ai').hidden = true;
     selectTab('chat'); if (!$('workspace').open) $('workspace').showModal(); await refresh(); if (workspace) { $('workspace-ideation').elements.idea.value = workspace.description || ''; $('workspace-ideation').elements.stack.value = (workspace.techStack || []).join(', '); } schedule();
   }
@@ -94,20 +102,32 @@ export function installTeamWorkspace({ state, api, send, openAuth, toast, onActi
     button.disabled = true;
     try {
       if (button.dataset.workStage !== undefined) await mutate('progress', { projectState: stages[Number(button.dataset.workStage)] }, 'PATCH');
-      if (button.dataset.workDelete) await mutate(`assets/${button.dataset.workDelete}`, {}, 'DELETE');
-      if (button.dataset.workPreview) { const asset = workspace.assets.find(a => a._id === button.dataset.workPreview); if (!asset.imageUrl) { const detail = await api(`/teams/${teamId}/assets/${asset._id}`); if (!current(version, token)) return; asset.imageUrl = detail.imageUrl; assetImages.set(asset._id, detail.imageUrl); } $('workspace-preview').innerHTML = `<img src="${mediaUrl(asset.imageUrl)}" alt="${escape(asset.title)}"><h3>${escape(asset.title)}</h3><p>${escape(asset.caption)}</p><a href="${mediaUrl(asset.imageUrl)}" target="_blank" rel="noopener noreferrer">Open original asset</a>`; $('workspace-lightbox').showModal(); }
+      if (button.dataset.workDelete) {
+        const asset = workspace.assets.find(a => a._id === button.dataset.workDelete);
+        if (asset && await confirmRemoval(asset.title, 'This removes the shared asset from this team.') && current(version, token)) {
+          await mutate(`assets/${asset._id}`, {}, 'DELETE'); assetImages.delete(asset._id);
+        }
+      }
+      if (button.dataset.workPreview) { const asset = workspace.assets.find(a => a._id === button.dataset.workPreview); if (!asset.imageUrl) { const detail = await api(`/teams/${teamId}/assets/${asset._id}`); if (!current(version, token)) return; asset.imageUrl = detail.imageUrl; assetImages.set(asset._id, detail.imageUrl); } $('workspace-preview').innerHTML = `${imageAsset(asset) ? `<img src="${mediaUrl(asset.imageUrl)}" alt="${escape(asset.title)}">` : '<p class="muted">Open this external asset using the link below.</p>'}<h3>${escape(asset.title)}</h3><p>${escape(asset.caption)}</p><a href="${mediaUrl(asset.imageUrl)}" target="_blank" rel="noopener noreferrer">Open original asset</a>`; $('workspace-lightbox').showModal(); }
     } catch (error) { toast(error.message); } finally { button.disabled = false; }
   });
   $('workspace-milestones').onchange = async event => { const input = event.target; if (!input.dataset.workTask) return; input.disabled = true; try { await mutate('progress', { milestone: { _id: input.dataset.workTask, completed: input.checked } }, 'PATCH'); } catch (error) { input.checked = !input.checked; toast(error.message); } finally { input.disabled = false; } };
+  $('workspace-task-cancel').onclick = () => { const form = $('workspace-task'); form.reset(); delete form.dataset.milestoneId; form.querySelector('button').textContent = 'Add milestone'; $('workspace-task-cancel').hidden = true; };
+  $('workspace-milestones').onclick = event => {
+    const button = event.target.closest('[data-work-edit-task]'); if (!button || !workspace) return;
+    const task = workspace.milestones.find(m => m._id === button.dataset.workEditTask); if (!task) return;
+    const form = $('workspace-task'); form.dataset.milestoneId = task._id; form.elements.title.value = task.title; form.elements.assigneeName.value = task.assigneeName || '';
+    form.querySelector('button').textContent = 'Save milestone'; $('workspace-task-cancel').hidden = false; form.elements.title.focus();
+  };
   $('workspace-goal').oninput = () => { goalDirty = true; };
   for (const [id, suffix, method, data] of [
     ['workspace-goal', 'progress', 'PATCH', f => ({ progressPercent: Number(f.elements.progressPercent.value), currentSprintGoal: f.elements.currentSprintGoal.value })],
-    ['workspace-task', 'progress', 'PATCH', f => ({ milestone: { title: f.elements.title.value, assigneeName: f.elements.assigneeName.value } })],
-    ['workspace-upload', 'assets', 'POST', async f => ({ title: f.elements.title.value, caption: f.elements.caption.value, imageUrl: f.elements.image.files[0] ? await compressPhoto(f.elements.image.files[0], 1400) : f.elements.imageUrl.value })],
+    ['workspace-task', 'progress', 'PATCH', f => ({ milestone: { _id: f.dataset.milestoneId || undefined, title: f.elements.title.value, assigneeName: f.elements.assigneeName.value } })],
+    ['workspace-upload', 'assets', 'POST', async f => ({ kind: f.elements.image.files[0] ? 'image' : f.elements.kind.value, title: f.elements.title.value, caption: f.elements.caption.value, imageUrl: f.elements.image.files[0] ? await compressPhoto(f.elements.image.files[0], 1400) : f.elements.imageUrl.value })],
   ]) $(id).onsubmit = async event => {
     event.preventDefault(); if (!workspace) return;
     const form = event.target, button = form.querySelector('button'), version = epoch, target = teamId, token = state.token; button.disabled = true;
-    try { const body = await data(form); if (!current(version, token)) return; await send(`/teams/${target}/${suffix}`, body, method); if (!current(version, token)) return; if (id === 'workspace-goal') goalDirty = false; else form.reset(); await refresh(); }
+    try { const body = await data(form); if (!current(version, token)) return; await send(`/teams/${target}/${suffix}`, body, method); if (!current(version, token)) return; if (id === 'workspace-goal') goalDirty = false; else { form.reset(); if (id === 'workspace-task') { delete form.dataset.milestoneId; $('workspace-task-cancel').hidden = true; form.querySelector('button').textContent = 'Add milestone'; } } await refresh(); }
     catch (error) { if (current(version, token)) toast(error.message); } finally { button.disabled = false; }
   };
   $('workspace-compose').onsubmit = async event => {

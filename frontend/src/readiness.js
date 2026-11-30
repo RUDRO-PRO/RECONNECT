@@ -1,7 +1,7 @@
 import { $, escape, avatar, publicProfile } from "./ui.js";
 export function teamControls(t, state) {
   const creator = String(t.creatorId || t.ownerId);
-  const members = new Set([creator, ...(t.members || []).map(m => String(m.userId))]);
+  const members = new Set([creator, String(t.ownerId), ...(t.members || []).map(m => String(m.userId))]);
   const joined = members.has(state.user?.id), request = (state.teamRequests || []).find(r => String(r.teamId) === String(t._id));
   const label = joined ? "Joined ✓" : request?.status === "pending" ? "Request Sent ✓" : request?.status === "declined" ? "Request declined" : t.status !== "open" ? "Team closed" : "Request to Join";
   return `<div class="team-membership"><button data-team-roster="${escape(t._id)}">${members.size} ${members.size === 1 ? "Member" : "Members"}</button><button class="primary" ${joined ? `data-open-workspace="${escape(t._id)}"` : `data-request-team="${escape(t._id)}"`} ${!joined && (request || t.status !== "open") ? "disabled" : ""}>${joined ? "Open workspace" : label}</button></div>`;

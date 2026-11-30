@@ -21,7 +21,7 @@ test("chat restores cached history, renders before POST resolves, and rolls back
   let timerId = 0, resolveSend, rejectSend;
   const $ = id => {
     if (!elements.has(id)) elements.set(id, {
-      value: "", innerHTML: "", textContent: "", hidden: false, open: false,
+      elements: { text: { value: "" } }, value: "", innerHTML: "", textContent: "", hidden: false, open: false,
       scrollHeight: 100, scrollTop: 0, clientHeight: 100,
       addEventListener() {}, showModal() { this.open = true; }, close() { this.open = false; },
       insertAdjacentHTML() {}, reset() {}, replaceChildren() { this.innerHTML = ""; },
@@ -33,7 +33,7 @@ test("chat restores cached history, renders before POST resolves, and rolls back
   const cache = new Map([["reconnect_messages_me", JSON.stringify({ people: [peer], threads: { peer: [old] }, selected: "peer" })]]);
   const state = { user: { id: "me" }, token: "token" };
   const context = vm.createContext({
-    replyMarkup, installReplies: () => ({ get: () => ({}), clear() {} }),
+    installIcebreakers() {}, replyMarkup, installReplies: () => ({ get: () => ({}), clear() {} }),
     installTeamWorkspace: () => ({ reset() {}, activePoll() { return null; } }),
     $, mergeMessages, cursorQuery, debounce: fn => fn, escape: String, avatar: () => "", crypto: { randomUUID: () => "temporary" },
     localStorage: { getItem: key => cache.get(key), setItem: (key, value) => cache.set(key, value) },
@@ -43,7 +43,7 @@ test("chat restores cached history, renders before POST resolves, and rolls back
   });
   const source = readFileSync(new URL("../src/social.js", import.meta.url), "utf8");
   vm.runInContext(source.replace(/^import .*;\r?\n/gm, "").replace("export function", "function"), context);
-  const ui = context.installSocialUI({ state, api: async path => { requests.push(path); return path === "/messages/conversations" ? [peer] : [old]; },
+  const ui = context.installSocialUI({ state, refreshNotifications: async () => {}, api: async path => { requests.push(path); return path === "/messages/conversations" ? [peer] : [old]; },
     send: () => new Promise((resolve, reject) => { resolveSend = resolve; rejectSend = reject; }), toast: message => toasts.push(message) });
   const restoring = ui.restore();
   assert.match($("dm-feed").innerHTML, /Persisted hello/);

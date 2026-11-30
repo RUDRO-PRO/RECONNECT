@@ -187,10 +187,11 @@ test("real MongoDB workflow, identity boundaries, and atomic invitations", async
     token: b.token,
     body: { ...input("B"), availabilityStatus: "Building Solo" },
   });
-  assert.deepEqual(
-    (await request("/match", { token: a.token, body: {} })).data,
-    [],
-  );
+  const broader = (await request("/match", { token: a.token, body: {} })).data;
+  assert.equal(broader.length, 1);
+  assert.equal(broader[0].userId, b.user.id);
+  assert.equal(broader[0].matchBreakdown.fallback, true);
+  assert.match(broader[0].matchBreakdown.availability, /not confirmed/);
   await request("/profiles", {
     token: b.token,
     body: {

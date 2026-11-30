@@ -27,7 +27,7 @@ export default defineConfig({
     },
     workbox: {
       navigateFallback: "/index.html",
-      navigateFallbackDenylist: [/^\/api/, /^\/\.well-known/, /^\/(?:robots\.txt|sitemap\.xml)$/],
+      navigateFallbackDenylist: [/^\/api/, /^\/\.well-known/, /^\/(?:robots\.txt|sitemap\.xml|llms\.txt)$/],
       globPatterns: ["**/*.{js,css,html,png,ico,webmanifest}"],
       globIgnores: ["**/.well-known/**"],
       cleanupOutdatedCaches: true,

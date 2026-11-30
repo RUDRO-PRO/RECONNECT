@@ -1,0 +1,17 @@
+# Reconnect
+
+> Reconnect helps student builders find complementary collaborators and form hackathon teams using skills and public proof of work.
+
+## Public pages
+- [Home and Builder Directory](https://reconnect-network.vercel.app/): discover builders and their stated skills, interests, and availability.
+- [Project Showcase](https://reconnect-network.vercel.app/showcase): explore projects, repository links, and submitted demo/video links.
+
+## Core features
+- Proof-of-Work Verification: samples public GitHub repositories, languages, and author-filtered commits, plus optional LeetCode solved counts. Account ownership is not confirmed; stated skills and submitted links are not independently verified.
+- AI Matchmaker: explains complementary skills, shared hackathon domains, and self-reported availability. Broader suggestions are labeled when exact alignment is unavailable.
+- Squad Balancer: a 0–100 heuristic combining role coverage, complementary skills, and current public proof. Fix My Squad projects the effect of adding an available builder; scores do not guarantee performance.
+- Team Workspaces: authenticated collaboration, messaging, milestones, and project assets with membership controls.
+- Project Showcase: public projects with links and browser-local shortlists scoped to the signed-in account.
+
+## Access and privacy
+Public browsing does not require sign-in. Account actions, matching, and private workspaces require authentication. Respect robots.txt; do not access private messages, connections, or API data without authorization. Do not infer credentials, identity ownership, or availability beyond the displayed evidence.

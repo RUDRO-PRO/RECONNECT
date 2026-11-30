@@ -1,3 +1,5 @@
+import { confirmRemoval } from "./confirmRemoval.js";
+import { installIcebreakers } from "./icebreakers.js";
 import { installReplies, replyMarkup } from './replies.js';
 import { debounce } from "./poller.js";
 import { cursorQuery } from "./messages.js";
@@ -14,9 +16,11 @@ export function installSocialUI({ state, api, send, openAuth, toast, refreshNoti
     <dialog id="connection-note" aria-labelledby="note-title"><div class="dialog-heading"><h2 id="note-title">Connect with this builder</h2><button data-social-close="connection-note" aria-label="Cancel invitation">×</button></div><form id="note-form"><label>Optional introduction<textarea id="note-text" maxlength="1000" rows="4" placeholder="Hey, I am building an AI project. Let's connect!"></textarea></label><p class="muted">Your note accompanies the invitation and opens your conversation after they accept.</p><button class="primary">Send connection request</button></form></dialog>`);
   let currentRoom = null, roomCode = null, imageUrl = "", roomEpoch = 0, dmEpoch = 0;
   let conversationPage = 1;
-  let people = [], selectedPerson = null, noteResolve = null;
+  let people = [], selectedPerson = null, noteResolve = null, notePerson = {};
+  installIcebreakers($("note-form"), $("note-text"), () => notePerson);
+  installIcebreakers($("dm-compose"), $("dm-compose").elements.text, () => selectedPerson || {});
   let chatUser = null, threads = {}, cursors = {}, roomMessages = [];
-  const dmReply = installReplies($('dm-feed'), $('dm-compose'), () => threads[selectedPerson?.id] || []);
+  const dmReply = installReplies($('dm-feed'), $('dm-compose'), () => threads[selectedPerson?.id] || [], m => String(m.senderId) === state.user?.id ? state.user.name : selectedPerson?.name || 'Builder');
   const roomReply = installReplies($('room-feed'), $('room-compose'), () => roomMessages);
   const cacheKey = userId => `reconnect_messages_${userId}`;
   function cacheChats() {
@@ -153,12 +157,12 @@ export function installSocialUI({ state, api, send, openAuth, toast, refreshNoti
     if (!state.user) return;
     const token = state.token;
     try {
-      const result = await api("/messages/conversations"); if (token !== state.token) return;
+      const result = await api("/messages/conversations", { fresh: true }); if (token !== state.token) return;
       conversationPage = 1; $("dm-more").hidden = result.length < 30;
       people = result.sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
 
       cacheChats();
-      $("messages-unread").textContent = people.reduce((sum, p) => sum + p.unread, 0);
+      void refreshNotifications();
       if ($("dm-dialog").open) renderConversations();
     } catch (error) { if ($("dm-dialog").open) $("dm-status").textContent = error.message; }
   }
@@ -169,7 +173,13 @@ export function installSocialUI({ state, api, send, openAuth, toast, refreshNoti
       const after = !full ? cursorQuery(cursors[other]) : "";
       const messages = await api(`/messages/${other}${after}`);
       if (token !== state.token) return;
-      threads[other] = mergeMessages(threads[other] || [], messages);
+      const readCount = messages.filter(m => String(m.recipientId) === state.user.id && !m.read).length;
+      if (readCount) {
+        $('messages-unread').textContent = String(Math.max(0, Number($('messages-unread').textContent || 0) - readCount));
+        const person = people.find(p => p.id === other); if (person) person.unread = Math.max(0, (person.unread || 0) - readCount);
+        void refreshNotifications();
+      }
+      threads[other] = mergeMessages(threads[other] || [], messages.map(m => String(m.recipientId) === state.user.id ? { ...m, read: true } : m));
       const latest = messages.at(-1);
       if (latest) cursors[other] = latest;
       $("dm-earlier").hidden = (threads[other] || []).filter(m => !m.pending).length < 30;
@@ -247,7 +257,10 @@ export function installSocialUI({ state, api, send, openAuth, toast, refreshNoti
     action.disabled = true;
     try {
       if (action.id === "room-join") { await send(`/communities/${roomCode}/join`); return openRoom(currentRoom._id, roomCode); }
-      if (action.dataset.removeMember) { await send(`/communities/${currentRoom._id}/members/${action.dataset.removeMember}`, {}, "DELETE"); await refreshRoom(); }
+      if (action.dataset.removeMember) {
+        const roomId = currentRoom._id, token = state.token, person = currentRoom.members.find(m => String(m._id) === action.dataset.removeMember);
+        if (await confirmRemoval(person?.name || 'this member', 'This removes their access to the community.') && token === state.token && currentRoom?._id === roomId) { await send(`/communities/${roomId}/members/${action.dataset.removeMember}`, {}, 'DELETE'); await refreshRoom(); }
+      }
       if (action.dataset.addMember) { await send(`/communities/${currentRoom._id}/add-member`, { userId: action.dataset.addMember }); action.textContent = "Added"; await refreshRoom(); return; }
       if (action.dataset.dmPerson) {
         ++dmEpoch; selectedPerson = people.find(p => p.id === action.dataset.dmPerson);
@@ -324,7 +337,7 @@ export function installSocialUI({ state, api, send, openAuth, toast, refreshNoti
       queued.clear(); if (failed.length) toast(`Team saved, but ${failed.length} invitation(s) failed. Reopen the team to retry.`);
       return failed.length;
     },
-    requestNote() { $("note-text").value = ""; $("connection-note").showModal(); return new Promise(resolve => { noteResolve = resolve; }); },
+    requestNote(person = {}) { notePerson = person; $("note-text").value = ""; $("connection-note").showModal(); return new Promise(resolve => { noteResolve = resolve; }); },
     reset() { dmReply.clear(); roomReply.clear(); workspaceUI.reset(); ++roomEpoch; ++dmEpoch; ++teamEpoch; ++searching; chatUser = null; threads = {}; cursors = {}; currentRoom = null; selectedPerson = null; people = []; teamPeople = []; queued.clear(); invited.clear(); imageUrl = ""; for (const dialog of ["room-dialog", "members-dialog", "dm-dialog", "connection-note"]) $(dialog).close(); for (const element of ["room-feed", "room-member-list", "member-results", "dm-feed", "dm-conversations", "team-connection-list"]) $(element).replaceChildren(); $("dm-compose").reset(); $("dm-compose").hidden = true; $("messages-unread").textContent = "0"; },
   };
 }

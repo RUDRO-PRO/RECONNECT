@@ -26,6 +26,19 @@ const fail = (status, message) => {
 const regex = (value) =>
   new RegExp(value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
 function installProfiles(app, auth) {
+  app.get('/api/teams/:id/recommendations', auth, route(async (req, res) => {
+    if (!validId(req.params.id)) bad('Invalid team ID.');
+    const team = await Team.findById(req.params.id).select(teamListFields).lean();
+    if (!team || (team.status !== 'open' && !memberIds(team).includes(String(req.user._id)))) fail(404, 'Team not found.');
+    const fields = 'userId fullName headline college skills hackathonAvailability githubUrl linkedinUrl leetcodeUrl proofVerification';
+    const [members, candidates] = await Promise.all([
+      Profile.find({ userId: { $in: memberIds(team) } }).select(fields).lean(),
+      Profile.find({ userId: { $nin: memberIds(team) }, 'hackathonAvailability.available': true }).sort({ createdAt: -1 }).limit(100).select(fields).lean(),
+    ]);
+    res.json({ recommendations: team.openSlots > 0 ? require('../utils/squadBalance').recommend(team, members, candidates)
+      .map(r => ({ ...r, profile: normalizeProfile(r.profile) })) : [],
+      note: team.openSlots > 0 ? 'Projected heuristic for adding one builder, using stated skills and current public evidence. Availability is self-reported; membership is unchanged.' : 'No open slots. Update the team listing before adding builders.' });
+  }));
   app.get('/api/avatars/:id', route(async (req, res) => {
     if (!validId(req.params.id)) bad('Invalid avatar ID.');
     const user = await Profile.findOne({ userId: req.params.id }).select('avatar').lean();
@@ -299,11 +312,13 @@ function installProfiles(app, auth) {
     auth,
     route(async (req, res) => {
       if (!validId(req.params.id)) bad("Invalid team ID.");
-      const team = await Team.findOneAndDelete({
-        _id: req.params.id,
-        ownerId: req.user._id,
+      await Team.db.transaction(async session => {
+        const team = await Team.findOneAndDelete({ _id: req.params.id, ownerId: req.user._id }, { session });
+        if (!team) fail(404, "Owned team not found.");
+        await require('../models/TeamMessage').deleteMany({ teamId: team._id }, { session });
+        await require('../models/Notification').deleteMany({ teamId: team._id }, { session });
+        await User.updateMany({ savedTeams: team._id }, { $pull: { savedTeams: team._id } }, { session });
       });
-      if (!team) fail(404, "Owned team not found.");
       res.json({ success: true });
     }),
   );

@@ -1,3 +1,4 @@
+import { shortlist } from "./shortlist.js";
 import { communityCard } from "./communities.js";
 import { escape, link, tags, profileCard, showcaseCard } from "./ui.js";
 const section = (title, body) =>
@@ -229,12 +230,12 @@ export async function contentPage(path, { api, state, health }) {
     return `<article class="resource-page"><p class="eyebrow">STAY CONNECTED</p><h1>${title}</h1>${state.links?.[social] ? `<p>Visit Reconnect’s official ${title} destination.</p><div class="card-links">${link(state.links[social], title)}</div>` : "<p>An official link has not been published yet. Check back here for the verified community destination.</p>"}</article>`;
   }
   if (path === '/showcase') {
-    const result = await api('/projects?limit=8&pagination=true');
-    const projects = result.items;
-    const current = state.contentPageNumber || 1;
+    const result = state.savedProjectsOnly ? { items: shortlist.list(state.user?.id, 'projects'), hasNext: false } : await api('/projects?limit=8&pagination=true');
+    const projects = result.items; state.showcaseItems = projects;
+    const current = state.savedProjectsOnly ? 1 : state.contentPageNumber || 1;
     const pagination = current > 1 || result.hasNext
       ? `<nav class="pagination" aria-label="Project pages"><button data-content-page="-1" ${current === 1 ? 'disabled' : ''}>Previous</button><span>Page ${current}</span><button data-content-page="1" ${result.hasNext ? '' : 'disabled'}>Next</button></nav>` : '';
-    return `<div class="section-heading"><div><p class="eyebrow">BUILT BY THE COMMUNITY</p><h1>Project Showcase</h1><p class="muted">Explore what builders are shipping.</p></div><button class="primary" data-publish-project>Publish Project</button></div><div class="project-showcase">${projects.length ? projects.map(p => showcaseCard(p, state)).join('') : '<p class="empty">No projects yet. Publish your work.</p>'}</div>${pagination}`;
+    return `<div class="section-heading"><div><p class="eyebrow">BUILT BY THE COMMUNITY</p><h1>Project Showcase</h1><p class="muted">Explore what builders are shipping.</p></div><div class="toolbar"><button data-saved-projects aria-pressed="${!!state.savedProjectsOnly}">Saved</button><button class="primary" data-publish-project>Publish Project</button></div></div>${state.savedProjectsOnly ? '<p class="muted">Saved on this browser. These are snapshots; open a builder profile for current details.</p>' : ''}<div class="project-showcase">${projects.length ? projects.map(p => showcaseCard(p, state)).join('') : '<p class="empty">No projects yet. Publish your work.</p>'}</div>${pagination}`;
   }
   if (path === "/projects") {
     const [projects, communities] = await Promise.all([api("/projects"), api("/communities")]);

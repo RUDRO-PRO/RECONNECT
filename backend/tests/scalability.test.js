@@ -40,7 +40,10 @@ test('bounded discovery, private cache headers, incremental cursors, lazy assets
     pendingNotices.push(await Notification.create({ senderId, recipientId: users[0]._id, invitationId: invite._id, type: 'invitation' }));
   }
   assert.equal((await request('/social/sync', true)).data.pendingIncomingInvitations, 3);
-  await request('/notifications/read', true, { ids: pendingNotices.map(n => String(n._id)) });
+  const otherNotice = await Notification.create({ recipientId: users[1]._id, senderId: users[0]._id, invitationId: (await Invitation.findOne({ pairKey: conversationKey }))._id, type: 'accepted' });
+  assert.equal((await request('/notifications/read-all', false, {})).status, 401);
+  assert.equal((await request('/notifications/read-all', true, {})).status, 200);
+  assert.equal((await Notification.findById(otherNotice._id).lean()).read, false);
   const readPending = (await request('/social/sync', true)).data;
   assert.equal(readPending.unreadNotifications, 0);
   assert.equal(readPending.pendingIncomingInvitations, 3);

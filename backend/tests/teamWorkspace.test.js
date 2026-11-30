@@ -57,4 +57,17 @@ test('OTP lifecycle and private team collaboration', async t => {
   assert.equal((await request(path + '/progress', { milestone: { _id: workspace.milestones[0]._id, completed: true } }, token, 'PATCH')).status, 200);
   assert.equal((await request(path + '/assets/' + workspace.assets[0]._id, {}, token, 'DELETE')).status, 200);
   workspace = (await request(path + '/workspace', null, token)).data; assert.equal(workspace.milestones[0].completed, true); assert.equal(workspace.assets.length, 0);
+  assert.equal((await request(path + '/progress', { milestone: { _id: workspace.milestones[0]._id, title: 'Pitch demo', assigneeName: 'Lead' } }, token, 'PATCH')).status, 200);
+  assert.equal((await request(path + '/progress', { projectState: 'Pitch Ready' }, token, 'PATCH')).status, 200);
+  assert.equal((await request(path + '/assets', { title: 'UI mock', kind: 'figma', imageUrl: 'https://figma.com/design/demo' }, token)).status, 201);
+  workspace = (await request(path + '/workspace', null, token)).data;
+  assert.equal(workspace.progressPercent, 100); assert.equal(workspace.milestones[0].title, 'Pitch demo'); assert.equal(workspace.milestones[0].completed, true); assert.equal(workspace.assets[0].kind, 'figma');
+  const TeamMessage = require('../models/TeamMessage'), Notification = require('../models/Notification');
+  await User.updateOne({ _id: verified.data.user.id }, { $addToSet: { savedTeams: team._id } });
+  await Notification.create({ recipientId: verified.data.user.id, senderId: other.data.user.id, teamId: team._id, type: 'team_invite' });
+  assert.equal((await request(path, {}, other.data.token, 'DELETE')).status, 404);
+  assert.equal((await request(path, {}, token, 'DELETE')).status, 200);
+  assert.equal(await TeamMessage.countDocuments({ teamId: team._id }), 0);
+  assert.equal(await Notification.countDocuments({ teamId: team._id }), 0);
+  assert.equal((await User.findById(verified.data.user.id).select('savedTeams').lean()).savedTeams.length, 0);
 });
