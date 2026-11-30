@@ -1,4 +1,4 @@
-const { withScores } = require('../utils/squadBalance');
+const { withScores, memberIds } = require('../utils/squadBalance');
 const { page } = require("../utils/pagination");
 const { publicCache, cacheHeader } = require("../utils/readCache");
 const { words } = require("../utils/searchFields");
@@ -6,6 +6,8 @@ const { avatarRef } = require("../utils/avatarRef");
 const Profile = require("../models/Profile");
 const Team = require("../models/Team");
 const User = require("../models/User");
+// Preserve card, editor and membership fields; workspace assets stay on detail routes.
+const teamListFields = 'ownerId creatorId name event description domains skillsNeeded openSlots eventUrl eventDate status hackathonName neededRoles techStack members inviteCode projectState progressPercent currentSprintGoal createdAt updatedAt';
 const {
   profileInput,
   normalizeProfile,
@@ -85,6 +87,7 @@ function installProfiles(app, auth) {
         .select("savedTeams")
         .lean();
       const teams = await Team.find({ _id: { $in: user.savedTeams || [] } })
+        .select(teamListFields)
         .sort({ createdAt: -1 }).limit(300)
         .lean();
       res.json(await withScores(teams));
@@ -230,27 +233,20 @@ function installProfiles(app, auth) {
         query.$or = ["name", "event", "domains", "skillsNeeded"].map(
           (field) => ({ [field]: regex(search) }),
         );
-      const teams = await Team.find(query).sort({ createdAt: -1, _id: -1 }).skip(page(req.query).skip).limit(page(req.query).limit).lean();
-      const profiles = await Profile.find({
-        userId: { $in: teams.map((t) => t.ownerId) },
-      })
-        .select("userId fullName")
-        .lean();
-      res.json(
-        await withScores(teams.flatMap((t) => {
-          const owner = profiles.find(
-            (p) => String(p.userId) === String(t.ownerId),
-          );
-          return owner
-            ? [
-                {
-                  ...t,
-                  owner: { profileId: owner._id, fullName: owner.fullName },
-                },
-              ]
-            : [];
-        })),
-      );
+      const pagination = page(req.query);
+      const result = await publicCache.get(JSON.stringify(['teams', search.toLowerCase(), pagination]), async () => {
+        const teams = await Team.find(query).select(teamListFields).sort({ createdAt: -1, _id: -1 }).skip(pagination.skip).limit(pagination.limit).lean();
+        if (!teams.length) return [];
+        // One batch supplies both owner names and the unchanged Squad Balancer.
+        const profiles = await Profile.find({ userId: { $in: [...new Set(teams.flatMap(memberIds))] } })
+          .select('userId fullName skills githubUrl linkedinUrl leetcodeUrl proofVerification').lean();
+        const owners = new Map(profiles.map(p => [String(p.userId), p]));
+        return withScores(teams.flatMap(t => {
+          const owner = owners.get(String(t.ownerId));
+          return owner ? [{ ...t, owner: { profileId: owner._id, fullName: owner.fullName } }] : [];
+        }), profiles);
+      });
+      cacheHeader(req, res).json(result);
     }),
   );
   app.get(
@@ -259,6 +255,7 @@ function installProfiles(app, auth) {
     route(async (req, res) =>
       res.json(
         await withScores(await Team.find({ $or: [{ ownerId: req.user._id }, { creatorId: req.user._id }, { "members.userId": req.user._id }] })
+          .select(teamListFields)
           .sort({ createdAt: -1 }).limit(300)
           .lean()),
       ),

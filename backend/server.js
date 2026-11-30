@@ -322,6 +322,7 @@ function createApp(options = {}) {
     [
       "/profile/:id",
       "/teams",
+      "/builders",
       "/saved-teams",
       "/connections",
       "/my-teams",

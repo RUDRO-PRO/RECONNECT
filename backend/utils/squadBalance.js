@@ -34,8 +34,9 @@ function calculate(team, profiles) {
     suggestion: missing.length ? `Add distinct builders for ${missing.join(' and ')}.` : proofSignals < 20 ? 'Role coverage is balanced. Verify more members’ public work.' : 'Balanced role coverage and public evidence. Review the team’s project fit.',
     basis: 'Coverage 60 + complementary stated skills 20 + current evidence-backed roles 20. A heuristic, not a performance guarantee.' };
 }
-async function withScores(teams) {
-  const profiles = await Profile.find({ userId: { $in: [...new Set(teams.flatMap(memberIds))] } }).select('userId skills githubUrl linkedinUrl leetcodeUrl proofVerification').lean();
+async function withScores(teams, suppliedProfiles) {
+  if (!teams.length) return [];
+  const profiles = suppliedProfiles ?? await Profile.find({ userId: { $in: [...new Set(teams.flatMap(memberIds))] } }).select('userId skills githubUrl linkedinUrl leetcodeUrl proofVerification').lean();
   return teams.map(t => ({ ...t, squadBalance: calculate(t, profiles) }));
 }
-module.exports = { calculate, withScores };
+module.exports = { calculate, withScores, memberIds };

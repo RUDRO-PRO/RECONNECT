@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Allow: /showcase
+Allow: /builders
+Allow: /teams
+Disallow: /api/
+Disallow: /messages
+Disallow: /connections
+Disallow: /my-teams
+Disallow: /saved-teams
+
+Sitemap: https://reconnect-network.vercel.app/sitemap.xml

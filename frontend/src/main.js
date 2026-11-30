@@ -7,7 +7,6 @@ import { installSocialUI } from "./social.js";
 import { SESSION_KEY, readSession, validateSession } from "./session.js";
 import { shareTools, inviteUrl } from "./communities.js";
 import { compressPhoto, compressStoredPhoto } from "./photo.js";
-import { contentPage } from "./content.js";
 import "./style.css";
 import { initDotMatrixCanvas } from "./canvas.js";
 import {
@@ -443,6 +442,8 @@ async function loadContent() {
   try {
     const paged = ['/showcase', '/projects', '/hubs', '/calendar', '/mentorship'].includes(path);
     const contentApi = endpoint => api(`${endpoint}${endpoint.includes('?') ? '&' : '?'}page=${state.contentPageNumber || 1}`);
+    const { contentPage } = await import("./content.js");
+    if (version !== routeVersion) return;
     const html = await contentPage(path, { api: paged ? contentApi : api, state, health: refreshHealth });
     if (version !== routeVersion) return;
     $('content-view').innerHTML = html + (paged ? `<nav class="pagination" aria-label="Results pages"><button data-content-page="-1" ${(state.contentPageNumber || 1) === 1 ? 'disabled' : ''}>Previous</button><span>Page ${state.contentPageNumber || 1}</span><button data-content-page="1">Next</button></nav>` : '');
@@ -488,13 +489,19 @@ async function renderRoute() {
     path = (location.pathname.startsWith("/community/join/") || location.pathname === "/communities") ? "/projects" : location.pathname;
   const profileId = path.match(/^\/profile\/([^/]+)$/)?.[1];
   const teams = ["/teams", "/saved-teams", "/my-teams"].includes(path),
-    home = ["/", "/match"].includes(path),
+    home = ["/", "/builders", "/match"].includes(path),
     content = !home && !teams && !profileId && path !== "/connections";
   $("connections-section").hidden = path !== "/connections";
   $("home-view").hidden = !home;
   $("public-view").hidden = !profileId;
   $("teams-view").hidden = !teams;
   $("content-view").hidden = !content;
+  const canonicalPath = path === '/builders' ? '/' : path;
+  const canonicalUrl = new URL(canonicalPath, 'https://reconnect-network.vercel.app').href;
+  document.querySelector('link[rel="canonical"]').href = canonicalUrl;
+  document.querySelector('meta[property="og:url"]').content = canonicalUrl;
+  document.querySelector('meta[name="robots"]').content =
+    ['/connections', '/messages', '/my-teams', '/saved-teams', '/match'].includes(path) ? 'noindex, follow' : 'index, follow';
   document.body.classList.toggle("match-view", path === "/match");
   $("primary-links").classList.remove("mobile-open");
   $("mobile-menu-toggle").setAttribute("aria-expanded", "false");
@@ -1057,14 +1064,14 @@ async function loadTeams(append = false) {
   $("teams-status").textContent = "Loading teams…";
   try {
     const mine = myTeams || (state.user && $("team-view-filter").value === "mine");
-    let teams = await api(
+    let [teams, teamRequests] = await Promise.all([api(
       saved
         ? "/teams/saved"
         : mine
           ? "/teams/mine"
           : "/teams?search=" +
             encodeURIComponent($("team-search").value.trim()) + `&page=${nextPage}`,
-    );
+    ), state.user ? api("/team-requests") : Promise.resolve([])]);
     if ((mine || saved) && $("team-search").value.trim()) {
       const q = $("team-search").value.trim().toLowerCase();
       teams = teams.filter((t) =>
@@ -1075,8 +1082,7 @@ async function loadTeams(append = false) {
       );
     }
     if (version !== teamVersion) return;
-    state.teamRequests = state.user ? await api("/team-requests") : [];
-    if (version !== teamVersion) return;
+    state.teamRequests = teamRequests;
     state.teams = append ? [...state.teams, ...teams] : teams;
     listingPage = nextPage; $("teams-more").hidden = mine || saved || teams.length < 30;
     if (saved) state.savedTeams = teams;

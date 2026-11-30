@@ -44,5 +44,23 @@ test('bounded discovery, private cache headers, incremental cursors, lazy assets
   assert.equal((await request(`/teams/${team._id}/assets`, true, { title: 'Diagram', imageUrl })).status, 201);
   const workspace = await request(`/teams/${team._id}/workspace`, true); assert.equal(workspace.data.assets.length, 1); assert.equal(workspace.data.assets[0].imageUrl, undefined);
   const asset = await request(`/teams/${team._id}/assets/${workspace.data.assets[0]._id}`, true); assert.equal(asset.data.imageUrl, imageUrl);
+  const reads = [];
+  mongoose.set('debug', (collection, method) => { if (method === 'find') reads.push(collection); });
+  try {
+    const listing = await request('/teams?search=Hack');
+    assert.equal(listing.status, 200);
+    assert.deepEqual(reads.sort(), ['profiles', 'teams']);
+    assert.equal(listing.data[0].assets, undefined);
+    assert.equal(listing.data[0].milestones, undefined);
+    assert.equal(listing.data[0].owner.fullName, 'Uniquename');
+    const profiles = await Profile.find({ userId: users[0]._id }).lean();
+    assert.deepEqual(listing.data[0].squadBalance, require('../utils/squadBalance').calculate(team.toObject(), profiles));
+    reads.length = 0;
+    assert.deepEqual((await request('/teams?search=Hack')).data, listing.data);
+    assert.deepEqual(reads, []);
+    const update = await request(`/teams/${team._id}`, true, { name: 'Updated team', event: 'Hack', description: 'Build', openSlots: 2 }, 'PUT');
+    assert.equal(update.status, 200);
+    assert.equal((await request('/teams?search=Hack')).data[0].name, 'Updated team');
+  } finally { mongoose.set('debug', false); }
   assert.equal((await request(`/teams/${team._id}/assets`, true, { title: 'Too large', imageUrl: 'data:image/jpeg;base64,' + 'A'.repeat(121000) })).status, 400);
 });
