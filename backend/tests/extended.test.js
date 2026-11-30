@@ -150,17 +150,26 @@ test("local accounts, secure password recovery, structured profiles, and owned t
   });
   assert.deepEqual(noAccount.data, reset.data);
   assert.equal(messages.length, 1);
-  const otp = messages[0].text.match(/\b\d{6}\b/)[0];
+  let otp = messages[0].text.match(/\b\d{6}\b/)[0];
+  assert.equal(reset.data.retryAfter, 90);
   const saved = await User.findById(a.user.id).select(
     "+resetOtp +resetOtpExpires",
   );
   assert.notEqual(saved.resetOtp, otp);
   assert.ok(saved.resetOtpExpires > Date.now());
   assert.ok(saved.resetOtpExpires - Date.now() <= 600000);
-  await request("/auth/forgot-password", {
+  const cooldown = await request("/auth/forgot-password", {
     body: { email: "owner@example.test" },
   });
+  assert.equal(cooldown.status, 429);
+  assert.ok(cooldown.data.retryAfter > 0 && cooldown.data.retryAfter <= 90);
   assert.equal(messages.length, 1);
+  await User.updateOne({ _id: a.user.id }, { $set: { resetOtpSentAt: new Date(Date.now() - 90001) } });
+  const resend = await request('/auth/forgot-password', { body: { email: 'owner@example.test' } });
+  assert.equal(resend.status, 200);
+  const priorOtp = otp;
+  otp = messages.at(-1).text.match(/\b\d{6}\b/)[0];
+  assert.equal((await request('/auth/reset-password', { body: { email: 'owner@example.test', otp: priorOtp, password: 'new-password' } })).status, 400);
   assert.equal(
     (
       await request("/auth/reset-password", {
@@ -195,6 +204,13 @@ test("local accounts, secure password recovery, structured profiles, and owned t
       body: { email: "owner@example.test", password: "new-password" },
     })
   ).data;
+  mailFailure = true;
+  const failure = await request('/auth/forgot-password', { body: { email: 'owner@example.test' } });
+  mailFailure = false;
+  assert.equal(failure.status, 503); assert.match(failure.data.message, /could not confirm delivery/);
+  const failedUser = await User.findById(a.user.id).select('+resetOtp +resetOtpSentAt');
+  assert.equal(failedUser.resetOtp, undefined); assert.equal(failedUser.resetOtpSentAt, undefined);
+  assert.equal((await request('/auth/forgot-password', { body: { email: 'owner@example.test' } })).status, 200);
   await request("/auth/forgot-password", {
     body: { email: "visitor@example.test" },
   });

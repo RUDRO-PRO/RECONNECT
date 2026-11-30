@@ -193,18 +193,21 @@ async function signedIn(result) {
   afterAuth = null;
   if (action) action();
 }
-let verificationEmail = "", resendUntil = 0, resendTimer;
-function verificationCountdown(seconds = 45) {
+let verificationEmail = "", resetEmail = "", authRevision = 0, resendUntil = 0, resendTimer;
+function verificationCountdown(seconds = 45, mode = "verify") {
   resendUntil = Date.now() + seconds * 1000;
   clearInterval(resendTimer);
   const tick = () => {
-    if (authMode !== "verify" || !$("auth-dialog").open) { clearInterval(resendTimer); return; }
+    if (authMode !== mode || !$("auth-dialog").open) { clearInterval(resendTimer); return; }
     const remaining = Math.max(0, Math.ceil((resendUntil - Date.now()) / 1000));
     $("resend-code").disabled = remaining > 0;
-    $("resend-code").textContent = remaining ? `Resend OTP in ${remaining}s` : "Resend OTP";
+    const clock = `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`;
+    $("resend-code").textContent = mode === 'reset'
+      ? (remaining ? `Didn't get the email? Resend in ${clock}` : "Didn't get the email? Resend code")
+      : (remaining ? `Resend OTP in ${remaining}s` : "Resend OTP");
     if (!remaining) clearInterval(resendTimer);
   };
-  tick(); resendTimer = setInterval(tick, 1000);
+  tick(); if (resendUntil > Date.now()) resendTimer = setInterval(tick, 1000);
 }
 function beginVerification(email) {
   verificationEmail = email;
@@ -214,6 +217,7 @@ function beginVerification(email) {
   verificationCountdown(); $("auth-form").elements.otp.focus();
 }
 function setAuthMode(mode) {
+  authRevision++;
   authMode = mode;
   const form = $("auth-form"),
     registration = mode === "register",
@@ -236,6 +240,8 @@ function setAuthMode(mode) {
   form.elements.otp.required = reset;
   form.elements.email.closest("label").hidden = verifying;
   form.elements.email.disabled = verifying;
+  form.elements.email.readOnly = mode === "reset";
+  $("auth-spam-hint").hidden = mode !== "reset";
   form.elements.otp.value = "";
   $("auth-otp-label").firstChild.textContent = verifying ? "6-digit verification code" : "6-digit reset code";
   $("auth-password-label").hidden = forgot || verifying;
@@ -275,8 +281,28 @@ function openAuth(next) {
 $("open-auth").onclick = () => openAuth();
 $("forgot-password").onclick = () => setAuthMode("forgot");
 $("auth-back").onclick = () => setAuthMode("login");
+$("auth-dialog").addEventListener('close', () => { clearInterval(resendTimer); authRevision++; });
 $("resend-code").onclick = async () => {
-  if (authMode !== "verify") return setAuthMode("forgot");
+  if ($("resend-code").disabled) return;
+  if (authMode === 'reset') {
+    const revision = authRevision;
+    $("resend-code").disabled = true;
+    $("resend-code").textContent = 'Sending code...';
+    $("auth-error").textContent = ''; $("auth-message").textContent = '';
+    try {
+      const result = await send('/auth/forgot-password', { email: resetEmail });
+      if (revision !== authRevision || !$("auth-dialog").open) return;
+      $("auth-form").elements.otp.value = '';
+      $("auth-message").textContent = `A new 6-digit reset code has been sent to ${resetEmail}.`;
+      verificationCountdown(result.retryAfter || 90, 'reset');
+    } catch (error) {
+      if (revision !== authRevision || !$("auth-dialog").open) return;
+      $("auth-error").textContent = error.message;
+      verificationCountdown(error.status === 429 ? error.retryAfter || 90 : 0, 'reset');
+    }
+    return;
+  }
+  if (authMode !== "verify") return;
   $("resend-code").disabled = true;
   try { await send("/auth/resend-verification", { email: verificationEmail }); verificationCountdown(); $("auth-error").textContent = ""; }
   catch (error) { $("auth-error").textContent = error.message; if (error.status === 429) verificationCountdown(); else $("resend-code").disabled = false; }
@@ -287,6 +313,7 @@ document
 $("auth-form").onsubmit = async (event) => {
   event.preventDefault();
   const values = Object.fromEntries(new FormData(event.target));
+  const revision = authRevision;
   $("auth-submit").disabled = true;
   $("auth-error").textContent = "";
   try {
@@ -299,9 +326,12 @@ $("auth-form").onsubmit = async (event) => {
     }[authMode];
     if (authMode === "verify") values.email = verificationEmail;
     const result = await send(`/auth/${endpoint}`, values);
+    if (revision !== authRevision || !$("auth-dialog").open) return;
     if (authMode === "register") { beginVerification(result.email); return; }
     if (authMode === "forgot") {
+      resetEmail = values.email.trim().toLowerCase();
       setAuthMode("reset");
+      verificationCountdown(result.retryAfter || 90, "reset");
       $("auth-message").textContent = result.message;
       $("auth-form").elements.otp.focus();
     } else if (authMode === "reset") {
@@ -309,6 +339,11 @@ $("auth-form").onsubmit = async (event) => {
       $("auth-message").textContent = result.message;
     } else await signedIn(result);
   } catch (error) {
+    if (revision !== authRevision || !$("auth-dialog").open) return;
+    if (authMode === "forgot" && error.status === 429) {
+      resetEmail = values.email.trim().toLowerCase(); setAuthMode("reset");
+      verificationCountdown(error.retryAfter || 90, "reset");
+    }
     if (error.code === "EMAIL_NOT_VERIFIED") beginVerification(error.email);
     else $("auth-error").textContent = error.message;
   } finally {

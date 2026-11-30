@@ -234,6 +234,7 @@ function installAuth(app, options = {}) {
   );
   const resetMessage =
     "If an account exists, a reset code has been sent. Check your inbox and spam folder.";
+  const resetCooldown = 90;
   const digest = (email, otp) =>
     crypto.createHmac("sha256", secret).update(`${email}:${otp}`).digest("hex");
   app.post(
@@ -241,20 +242,23 @@ function installAuth(app, options = {}) {
     rateLimit({
       windowMs: 15 * 60000,
       limit: 10,
-      message: { message: "Too many reset requests. Try again later." },
+      handler: (req, res) => {
+        const retryAfter = Math.max(1, Math.ceil((new Date(req.rateLimit.resetTime).getTime() - Date.now()) / 1000));
+        res.set('Retry-After', String(retryAfter)).status(429).json({ message: 'Too many reset requests. Please wait before trying again.', retryAfter });
+      },
     }),
     route(async (req, res) => {
       requireConfig();
       const email = emailInput(req.body.email);
       if (!smtpReady) fail(503, "Password reset email is not configured.");
-      const otp = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
-      const hash = digest(email, otp);
+      let otp = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
+      let hash = digest(email, otp);
       const now = new Date();
       const user = await User.findOneAndUpdate(
         {
           email,
           $or: [
-            { resetOtpSentAt: { $lt: new Date(now.getTime() - 60000) } },
+            { resetOtpSentAt: { $lte: new Date(now.getTime() - resetCooldown * 1000) } },
             { resetOtpSentAt: { $exists: false } },
           ],
         },
@@ -266,18 +270,35 @@ function installAuth(app, options = {}) {
             resetOtpSentAt: now,
           },
         },
-        { returnDocument: "after" },
-      );
+        { returnDocument: "before" },
+      ).select('+resetOtp');
+      if (!user) {
+        const existing = await User.findOne({ email }).select('+resetOtpSentAt').lean();
+        if (existing?.resetOtpSentAt) {
+          const retryAfter = Math.max(1, Math.ceil((new Date(existing.resetOtpSentAt).getTime() + resetCooldown * 1000 - Date.now()) / 1000));
+          return res.set('Retry-After', String(retryAfter)).status(429).json({ message: `Please wait ${retryAfter} seconds before requesting another reset code.`, retryAfter });
+        }
+      }
       if (user) {
+        // A random collision must not leave the previous six-digit code valid.
+        const initialHash = hash;
+        while (hash === user.resetOtp) {
+          otp = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+          hash = digest(email, otp);
+        }
+        if (hash !== initialHash) await User.updateOne({ _id: user._id, resetOtp: initialHash }, { $set: { resetOtp: hash } });
+        let deliveryTimer;
         try {
-          const sent = await mailer.sendMail({
+          const sent = await Promise.race([mailer.sendMail({
             from: process.env.SMTP_FROM || "Reconnect <noreply@example.test>",
             to: email,
             subject: "Your Reconnect password reset code",
             text: `Your Reconnect reset code is ${otp}. It expires in 10 minutes. If you did not request this, ignore this email.`,
-          });
-          if (sent.rejected?.length) throw new Error("Mail rejected");
-        } catch {
+          }), new Promise((_, reject) => {
+            deliveryTimer = setTimeout(() => reject(Object.assign(new Error('Mail timed out'), { code: 'ETIMEDOUT' })), 20000);
+          })]);
+          if (sent.rejected?.length || (Array.isArray(sent.accepted) && !sent.accepted.length)) throw Object.assign(new Error("Mail rejected"), { code: 'EENVELOPE' });
+        } catch (error) {
           await User.updateOne(
             { _id: user._id, resetOtp: hash },
             {
@@ -288,14 +309,15 @@ function installAuth(app, options = {}) {
           // Never log reset codes or account addresses.
           console.error(
             "Password reset email delivery failed. Check SMTP configuration.",
+            { code: ['ETIMEDOUT', 'EAUTH', 'ECONNECTION', 'ESOCKET', 'EENVELOPE', 'EMESSAGE'].includes(error.code) ? error.code : 'MAIL_FAILURE', responseCode: Number.isInteger(error.responseCode) ? error.responseCode : undefined },
           );
           fail(
             503,
-            "Password reset email could not be delivered. Please try again later.",
+            "We could not confirm delivery of your reset email. Please request a new code and try again.",
           );
-        }
+        } finally { clearTimeout(deliveryTimer); }
       }
-      res.json({ message: resetMessage });
+      res.json({ message: resetMessage, retryAfter: resetCooldown });
     }),
   );
   const reset = route(async (req, res) => {
