@@ -216,7 +216,17 @@ function beginVerification(email) {
   $("auth-message").textContent = `Enter the code sent to ${local.slice(0, 1)}${"•".repeat(5)}@${domain}. It expires in 10 minutes.`;
   verificationCountdown(); $("auth-form").elements.otp.focus();
 }
+function setPasswordVisible(visible = false) {
+  $('auth-form').elements.password.type = visible ? 'text' : 'password';
+  const button = $('password-toggle');
+  button.setAttribute('aria-label', visible ? 'Hide password' : 'Show password');
+  button.setAttribute('aria-pressed', String(visible));
+  button.querySelector('[data-password-eye]').toggleAttribute('hidden', visible);
+  button.querySelector('[data-password-eye-off]').toggleAttribute('hidden', !visible);
+}
+$('password-toggle').onclick = () => setPasswordVisible($('auth-form').elements.password.type === 'password');
 function setAuthMode(mode) {
+  setPasswordVisible(false);
   authRevision++;
   authMode = mode;
   const form = $("auth-form"),
@@ -281,7 +291,7 @@ function openAuth(next) {
 $("open-auth").onclick = () => openAuth();
 $("forgot-password").onclick = () => setAuthMode("forgot");
 $("auth-back").onclick = () => setAuthMode("login");
-$("auth-dialog").addEventListener('close', () => { clearInterval(resendTimer); authRevision++; });
+$("auth-dialog").addEventListener('close', () => { setPasswordVisible(false); clearInterval(resendTimer); authRevision++; });
 $("resend-code").onclick = async () => {
   if ($("resend-code").disabled) return;
   if (authMode === 'reset') {
@@ -312,6 +322,7 @@ document
   .forEach((b) => (b.onclick = () => setAuthMode(b.dataset.authMode)));
 $("auth-form").onsubmit = async (event) => {
   event.preventDefault();
+  setPasswordVisible(false);
   const values = Object.fromEntries(new FormData(event.target));
   const revision = authRevision;
   $("auth-submit").disabled = true;
