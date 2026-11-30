@@ -99,7 +99,7 @@ function renderAccount() {
   $("connections-section").hidden = location.pathname !== "/connections";
   $("connections-tools").hidden = !state.user;
   $("connections-pagination").hidden = !state.user || connectionPeople.length === 0;
-  if (!state.user) $("connections").innerHTML = '<button data-auth-open>Sign in to see your connections</button>';
+  if (!state.user) $("connections").innerHTML = '<button data-auth-open>Sign In / Sign Up</button>';
   $("my-teams-label").hidden = !state.user;
   const name = state.profile?.fullName || state.user?.name;
   $("account-name").textContent = name?.split(" ")[0] || "Account";
@@ -321,8 +321,9 @@ async function setupGoogle() {
   if (googleLoading) return;
   googleLoading = true;
   $("google-signin").textContent = "Loading Google sign-in…";
+  const deadline = Date.now() + 10000;
   try {
-    const { googleClientId, links } = await api("/config");
+    const { googleClientId, links } = await requestApi("/config", { signal: AbortSignal.timeout(8000) });
     state.links = links || {};
     for (const anchor of document.querySelectorAll("[data-social]")) {
       const url = state.links[anchor.dataset.social];
@@ -337,12 +338,11 @@ async function setupGoogle() {
     if (!googleClientId)
       throw new Error("Google sign-in is unavailable. Use email below.");
     await new Promise((resolve, reject) => {
-      let n = 0;
       const timer = setInterval(() => {
         if (window.google?.accounts?.id) {
           clearInterval(timer);
           resolve();
-        } else if (++n > 100) {
+        } else if (Date.now() >= deadline) {
           clearInterval(timer);
           reject(
             new Error(
@@ -365,6 +365,7 @@ async function setupGoogle() {
       });
       googleInitialized = true;
     }
+    if (!$("auth-dialog").open) { $("google-signin").textContent = "Google sign-in ready."; return; }
     $("google-signin").replaceChildren();
     google.accounts.id.renderButton($("google-signin"), {
       theme: "outline",
@@ -372,8 +373,24 @@ async function setupGoogle() {
       shape: "pill",
       text: "continue_with",
     });
+    await new Promise((resolve, reject) => {
+      const timer = setInterval(() => {
+        if ($('google-signin').querySelector('iframe, [role="button"]') || !$('auth-dialog').open) { clearInterval(timer); resolve(); }
+        else if (Date.now() >= deadline) { clearInterval(timer); reject(new Error('Google button unavailable.')); }
+      }, 100);
+    });
   } catch (error) {
-    $("google-signin").textContent = error.message;
+    $("google-signin").textContent = "Google sign-in could not load. Use email below or retry.";
+    const retry = document.createElement('button');
+    retry.type = 'button'; retry.textContent = 'Retry Google sign-in';
+    retry.onclick = () => {
+      if (!window.google?.accounts?.id) {
+        document.querySelector('script[src="https://accounts.google.com/gsi/client"]')?.remove();
+        const script = document.createElement('script'); script.src = 'https://accounts.google.com/gsi/client'; script.async = true; document.head.append(script);
+      }
+      void setupGoogle();
+    };
+    $("google-signin").append(retry);
   } finally { googleLoading = false; }
 }
 $("signout").onclick = async () => {
@@ -398,33 +415,10 @@ function applyTheme(theme) {
   $("theme-toggle").setAttribute("aria-pressed", String(theme === "dark"));
 }
 applyTheme(storage.get("reconnect_theme") || "light");
-$("theme-toggle").onclick = async (event) => {
-  const theme = document.documentElement.classList.contains("dark")
-    ? "light"
-    : "dark";
+$("theme-toggle").onclick = () => {
+  const theme = document.documentElement.classList.contains("dark") ? "light" : "dark";
+  applyTheme(theme);
   storage.set("reconnect_theme", theme);
-  const button = $("theme-toggle");
-  if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    applyTheme(theme);
-    return;
-  }
-  const bounds = button.getBoundingClientRect();
-  const x = event.detail ? event.clientX : bounds.left + bounds.width / 2;
-  const y = event.detail ? event.clientY : bounds.top + bounds.height / 2;
-  button.disabled = true;
-  document.documentElement.classList.add("theme-wipe");
-  try {
-    const transition = document.startViewTransition(() => applyTheme(theme));
-    await transition.ready;
-    await document.documentElement.animate({
-      clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${Math.hypot(innerWidth, innerHeight)}px at ${x}px ${y}px)`],
-    }, { duration: 550, easing: "cubic-bezier(.2,.7,.2,1)", pseudoElement: "::view-transition-new(root)" }).finished;
-    await transition.finished;
-  } catch { applyTheme(theme); }
-  finally {
-    document.documentElement.classList.remove("theme-wipe");
-    button.disabled = false;
-  }
 };
 function navigate(url) {
   state.contentPageNumber = 1;
@@ -441,12 +435,18 @@ async function loadContent() {
   $("content-view").innerHTML = '<p role="status">Loading…</p>';
   try {
     const paged = ['/showcase', '/projects', '/hubs', '/calendar', '/mentorship'].includes(path);
-    const contentApi = endpoint => api(`${endpoint}${endpoint.includes('?') ? '&' : '?'}page=${state.contentPageNumber || 1}`);
+    let emptyShowcase = false;
+    const contentApi = async endpoint => {
+      const result = await api(`${endpoint}${endpoint.includes('?') ? '&' : '?'}page=${state.contentPageNumber || 1}`);
+      if (path === '/showcase') emptyShowcase = result.items.length === 0;
+      return result;
+    };
     const { contentPage } = await import("./content.js");
     if (version !== routeVersion) return;
     const html = await contentPage(path, { api: paged ? contentApi : api, state, health: refreshHealth });
     if (version !== routeVersion) return;
-    $('content-view').innerHTML = html + (paged ? `<nav class="pagination" aria-label="Results pages"><button data-content-page="-1" ${(state.contentPageNumber || 1) === 1 ? 'disabled' : ''}>Previous</button><span>Page ${state.contentPageNumber || 1}</span><button data-content-page="1">Next</button></nav>` : '');
+    if (path === '/showcase' && emptyShowcase && state.contentPageNumber > 1) { state.contentPageNumber--; return loadContent(); }
+    $('content-view').innerHTML = html + (paged && path !== '/showcase' ? `<nav class="pagination" aria-label="Results pages"><button data-content-page="-1" ${(state.contentPageNumber || 1) === 1 ? 'disabled' : ''}>Previous</button><span>Page ${state.contentPageNumber || 1}</span><button data-content-page="1">Next</button></nav>` : '');
     if (path === "/projects" && state.user && !communitySuggestionsPending) {
       communitySuggestionsPending = true;
       api("/communities/suggestions").then(matches => {
@@ -538,9 +538,9 @@ async function renderRoute() {
           '</p><a href="/" data-route>Explore builders</a></div>';
     }
   } else if (path === "/connections") {
-    document.title = "My Connection — Reconnect";
+    document.title = "My Connections — Reconnect";
     if (state.user) await refreshNotifications();
-    else $("connections").innerHTML = '<button data-auth-open>Sign in to see your connections</button>';
+    else $("connections").innerHTML = '<button data-auth-open>Sign In / Sign Up</button>';
   } else if (content) await loadContent();
   else {
     document.title = teams
@@ -586,7 +586,7 @@ function renderProfiles() {
     "filter-available",
   ].some((id) => $(id).value.trim());
   $("profiles").innerHTML =
-    `<div class="empty"><h3>${state.matches ? "No complementary builders found yet." : filtered ? "No builders match these filters." : "No builders registered yet."}</h3><p>${state.matches ? "Check back as more builders join." : filtered ? "Try broader filters or explore all builders." : "Be the first to publish a profile and let your work speak."}</p><button data-edit-profile>Create Profile ↗</button></div>`;
+    `<div class="empty"><h3>${state.matches ? "No complementary builders found yet." : filtered ? "No builders match these filters." : "No builders registered yet."}</h3><p>${state.matches ? "Check back as more builders join." : filtered ? "Try broader filters or explore all builders." : "Be the first to publish a profile and let your work speak."}</p><button data-edit-profile>${state.profile ? "Edit Profile" : "Create Profile"} ↗</button></div>`;
 }
 let profilePage = 1;
 $('profiles').insertAdjacentHTML('afterend', '<button id="profiles-more" hidden>Load more builders</button>');
@@ -613,7 +613,7 @@ async function loadProfiles(append = false) {
     state.directoryLoaded = true;
     renderProfiles();
     $("directory-status").textContent =
-      `${state.profiles.length} builders loaded`;
+      `${state.profiles.length} builder${state.profiles.length === 1 ? "" : "s"} loaded`;
   } catch (error) {
     if (version !== requestVersion) return;
     state.directoryLoaded = false;
@@ -638,16 +638,6 @@ $("search-form").onsubmit = (e) => {
   clearTimeout(searchTimer);
   loadProfiles();
   $("discovery").scrollIntoView();
-};
-$("show-all").onclick = () => {
-  for (const id of [
-    "search",
-    "filter-skill",
-    "filter-college",
-    "filter-available",
-  ])
-    $(id).value = "";
-  loadProfiles();
 };
 async function match() {
   if (!state.user) return openAuth(match);
@@ -878,17 +868,24 @@ $('notifications-more').onclick = async () => {
     const unread = next.filter(n => !n.read).map(n => n._id);
     if (unread.length) {
       await send('/notifications/read', { ids: unread }); if (token !== state.token) return;
+      subtractReadNotifications(unread);
       state.notifications.forEach(n => { if (unread.includes(n._id)) n.read = true; });
       state.unreadNotifications = Math.max(0, (state.unreadNotifications || 0) - unread.length);
     }
     renderNotifications(); button.hidden = next.length < 30;
   } catch (error) { toast(error.message); } finally { button.disabled = false; }
 };
+function subtractReadNotifications(ids) {
+  const count = state.notifications.filter(n => ids.includes(n._id) && !n.read && !(n.type === 'invitation' && n.invitationId?.status === 'pending')).length;
+  state.unreadNonPendingNotifications = Math.max(0, (state.unreadNonPendingNotifications || 0) - count);
+}
 function renderNotifications() {
-  $("unread").textContent = state.unreadNotifications ?? state.notifications.filter((n) => !n.read).length;
+  const pending = state.pendingIncomingInvitations ?? state.invitations.filter(i => i.receiverId === state.user?.id && i.status === 'pending').length;
+  const unread = state.unreadNonPendingNotifications ?? state.notifications.filter(n => !n.read && !(n.type === 'invitation' && n.invitationId?.status === 'pending')).length;
+  $("unread").textContent = pending + unread;
   $("notifications-toggle").setAttribute(
     "aria-label",
-    `Notifications: ${$("unread").textContent} unread`,
+    `Notifications: ${$("unread").textContent} pending or unread`,
   );
   $("notification-list").innerHTML = state.notifications.length
     ? state.notifications
@@ -913,7 +910,14 @@ function renderConnections() {
 $('connections-search').oninput = () => { connectionPageNumber = 1; renderConnections(); };
 $('connections-prev').onclick = () => { connectionPageNumber--; renderConnections(); };
 $('connections-next').onclick = () => { connectionPageNumber++; renderConnections(); };
-async function refreshNotifications() {
+let notificationSync = null;
+function refreshNotifications() {
+  // A response action must refresh after any older poll, never skip its refresh.
+  const task = (notificationSync || Promise.resolve()).then(fetchNotifications);
+  notificationSync = task;
+  return task.finally(() => { if (notificationSync === task) notificationSync = null; });
+}
+async function fetchNotifications() {
   if (!state.user || polling) return;
   polling = true;
   const token = state.token;
@@ -922,6 +926,8 @@ async function refreshNotifications() {
     const { notifications, invitations, connections, ...summary } = await api('/social/sync');
     if (token !== state.token || revision !== connectionRevision) return;
     state.unreadNotifications = summary.unreadNotifications;
+    state.pendingIncomingInvitations = summary.pendingIncomingInvitations;
+    state.unreadNonPendingNotifications = summary.unreadNonPendingNotifications;
     social.acceptSync(summary);
     state.notifications = notifications; notificationPage = 1; $("notifications-more").hidden = notifications.length < 30;
     state.invitations = invitations;
@@ -951,6 +957,7 @@ async function openNotifications() {
     try {
       await send("/notifications/read", { ids });
       state.unreadNotifications = Math.max(0, (state.unreadNotifications || 0) - ids.length);
+      subtractReadNotifications(ids);
       state.notifications.forEach((n) => {
         if (ids.includes(n._id)) n.read = true;
       });
@@ -992,7 +999,7 @@ function renderTeams() {
         .map((t) => {
           const saved = state.savedTeams.some((s) => s._id === t._id);
           return (
-            '<article class="card"><p class="eyebrow">' +
+            '<article class="card team-card"><p class="eyebrow">' +
             escape(t.event) +
             "</p><h3>" +
             ([t.ownerId, t.creatorId, ...(t.members || []).map(m => m.userId)].map(String).includes(state.user?.id)
@@ -1007,11 +1014,11 @@ function renderTeams() {
               : "") +
             "<p>" +
             t.openSlots +
-            " open slots · " +
+            (t.openSlots === 1 ? " open slot · " : " open slots · ") +
             escape(t.status) +
             "</p>" +
-            (t.eventDate ? "<time>" + escape(t.eventDate) + "</time>" : "") +
-            '<div class="card-links">' +
+            (t.eventDate ? '<p>Event date: <time datetime="' + escape(t.eventDate) + '">' + escape(t.eventDate) + "</time></p>" : "") +
+            '<div class="card-footer"><div class="card-links">' +
             (t.owner
               ? '<a href="/profile/' +
                 t.owner.profileId +
@@ -1036,7 +1043,7 @@ function renderTeams() {
             saved +
             '">' +
             (saved ? "Saved ✓" : "Save team") +
-            "</button></article>"
+            "</button></div></article>"
           );
         })
         .join("")
@@ -1087,7 +1094,7 @@ async function loadTeams(append = false) {
     listingPage = nextPage; $("teams-more").hidden = mine || saved || teams.length < 30;
     if (saved) state.savedTeams = teams;
     renderTeams();
-    $("teams-status").textContent = teams.length + " team listings";
+    $("teams-status").textContent = state.teams.length + (state.teams.length === 1 ? " team listing" : " team listings");
   } catch (error) {
     if (version !== teamVersion) return;
     $("teams-status").textContent = error.message;
@@ -1193,7 +1200,7 @@ window.addEventListener("storage", (event) => {
   }
 });
 document.addEventListener('click', event => {
-  const button = event.target.closest('[data-content-page]'); if (!button) return;
+  const button = event.target.closest('[data-content-page]'); if (!button || button.disabled) return;
   state.contentPageNumber = Math.max(1, (state.contentPageNumber || 1) + Number(button.dataset.contentPage)); void loadContent();
 });
 const social = installSocialUI({ state, api, send, openAuth, toast, refreshNotifications, loadTeams, onActivity: () => adaptivePoller?.wake() });
@@ -1382,7 +1389,13 @@ $('remove-connection-form').onsubmit = async event => {
 };
 
 // Project submissions append to the authenticated builder's profile atomically.
-document.body.insertAdjacentHTML('beforeend', `<dialog id="project-publish-dialog" class="editor-dialog" aria-labelledby="project-publish-title"><h2 id="project-publish-title">Publish Project</h2><form id="project-publish-form">${projectRow().replace('<button type="button" data-remove-row>Remove project</button>', '')}<p id="project-publish-error" role="alert"></p><button type="button" id="project-publish-cancel">Cancel</button><button type="submit">Publish Project</button></form></dialog>`);
+document.body.insertAdjacentHTML('beforeend', `<dialog id="project-publish-dialog" class="editor-dialog" aria-labelledby="project-publish-title"><h2 id="project-publish-title">Publish Project</h2><form id="project-publish-form">${projectRow().replace('<button type="button" data-remove-row>Remove project</button>', '')}<p id="project-publish-error" role="alert"></p><div class="dialog-footer"><button type="button" id="project-publish-cancel">Cancel</button><button type="submit" class="primary">Publish Project</button></div></form></dialog>`);
+for (const id of ['profile-form', 'project-publish-form']) {
+  const form = $(id), body = document.createElement('div');
+  body.className = 'editor-body';
+  while (form.firstElementChild && !form.firstElementChild.classList.contains('dialog-footer')) body.append(form.firstElementChild);
+  form.prepend(body);
+}
 function openProjectPublisher() {
   if (!state.user) return openAuth(openProjectPublisher);
   $('project-publish-form').reset(); $('project-publish-error').textContent = ''; $('project-publish-dialog').showModal();

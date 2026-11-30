@@ -59,14 +59,18 @@ function installSocial(app, auth, options = {}) {
   }));
   app.get('/api/social/sync', auth, route(async (req, res) => {
     const userId = req.user._id;
-    const [people, notifications, invitations, unreadNotifications] = await Promise.all([
+    const [people, notifications, invitations, unreadNotifications, pending] = await Promise.all([
       connections(userId),
       Notification.find({ recipientId: userId }).sort({ createdAt: -1, _id: -1 }).limit(30).populate('senderId', 'name').populate('invitationId', 'status').lean(),
       Invitation.find({ $or: [{ senderId: userId }, { receiverId: userId }] }).select('senderId receiverId status').limit(600).lean(),
       Notification.countDocuments({ recipientId: userId, read: false }),
+      Invitation.find({ receiverId: userId, status: 'pending' }).select('_id').lean(),
     ]);
-    const threads = await conversations(userId, people);
-    res.json({ notifications, invitations, connections: people, conversations: threads.slice(0, 30), unreadNotifications, unreadMessages: threads.reduce((sum, p) => sum + p.unread, 0) });
+    const [threads, unreadNonPendingNotifications] = await Promise.all([
+      conversations(userId, people),
+      Notification.countDocuments({ recipientId: userId, read: false, $or: [{ type: { $ne: 'invitation' } }, { invitationId: { $nin: pending.map(i => i._id) } }] }),
+    ]);
+    res.json({ notifications, invitations, connections: people, conversations: threads.slice(0, 30), unreadNotifications, pendingIncomingInvitations: pending.length, unreadNonPendingNotifications, unreadMessages: threads.reduce((sum, p) => sum + p.unread, 0) });
   }));
   app.get("/api/messages/:otherUserId", route(async (req, res) => {
     const other = id(req.params.otherUserId); await connected(req.user._id, other);

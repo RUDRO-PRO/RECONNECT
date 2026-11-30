@@ -52,7 +52,7 @@
         <div class="nav-links" id="primary-links">
           <a href="/builders#discovery" data-route data-nav="explore"
             >Explore Builders</a
-          ><a href="/connections" data-route data-nav="connections">My Connection</a><a href="/teams" data-route data-nav="teams"
+          ><a href="/connections" data-route data-nav="connections">My Connections</a><a href="/teams" data-route data-nav="teams"
             >Teams &amp; Hackathons</a
           ><button id="nav-match" class="nav-link" data-nav="match">
             AI Matchmaker</button
@@ -67,8 +67,8 @@
             aria-label="Switch to dark theme"
             title="Switch theme"
           >
-            <span class="sun-icon" aria-hidden="true">☀</span
-            ><span class="moon-icon" aria-hidden="true">☾</span>
+            <span class="sun-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></span
+            ><span class="moon-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.5 13A9 9 0 0 1 11 3.5 9 9 0 1 0 20.5 13Z"/></svg></span>
           </button>
           <button id="open-auth" class="primary auth-cta">Sign In / Sign Up</button>
           <div id="account" hidden><button id="messages-toggle" aria-label="Messages" title="Messages"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3h18v14H8l-5 4z"/></svg><span id="messages-unread">0</span></button>
@@ -130,8 +130,7 @@
           <p class="eyebrow">LESS NOISE. MORE BUILDING.</p>
           <h1>Bridging the<br /><span>Talent Gap.</span></h1>
           <p class="subline">
-            Bridging the Talent Gap — Where Builders Connect &amp; Form Winning
-            Teams.
+            Find complementary skills. Turn shared ideas into real projects.
           </p>
 
           <a class="primary hero-cta" href="#discovery"
@@ -151,7 +150,7 @@
               aria-label="Search Builders"
               placeholder="Search registered builders by name, skill, or college..."
               maxlength="100"
-            /><button aria-label="Search builders">↗</button>
+            /><button aria-label="Search builders"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></button>
           </form>
 
           <div class="section-heading">
@@ -161,8 +160,7 @@
               <p class="muted">Let your work start the conversation.</p>
             </div>
             <div class="toolbar">
-              <button id="show-all">All builders</button
-              ><button id="match" class="primary">
+              <button id="match" class="primary">
                 Find complementary teammates ✳
               </button>
             </div>
@@ -181,7 +179,7 @@
             ><label
               >Availability<select id="filter-available">
                 <option value="">All builders</option>
-                <option value="true">Open to hackathons</option>
+                <option value="true">Available for Hackathons</option>
                 <option value="false">Not currently available</option>
               </select></label
             >
@@ -194,7 +192,7 @@
     </div>
         <section id="connections-section" class="section" role="main" aria-label="My connections" hidden>
           <p class="eyebrow">BUILD SOMETHING TOGETHER</p>
-          <h1>My Connection</h1>
+          <h1>My Connections</h1>
           <p class="muted">
             Your circle of connected builders. Message or manage your connections here.
           </p>
@@ -237,8 +235,7 @@
             ><span class="brand-icon" aria-hidden="true"><svg viewBox="0 0 48 40" width="36" height="32" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 25 12 15h11l4 4-4 4h-8m-13 8 8-8 7 7 7-7M46 15 36 25H25l-4-4 4-4h8m13-8-8 8-7-7-7 7"/></svg></span>Reconnect</a
           >
           <p>
-            Bridging the Talent Gap — Where Builders Connect &amp; Form Winning
-            Teams.
+            Find complementary skills. Turn shared ideas into real projects.
           </p>
           <a href="/status" data-route class="system-badge" id="system-status"
             ><span class="status-dot"></span
@@ -448,8 +445,7 @@
               maxlength="1800"
               placeholder="Robotics, FinTech, Edge AI" /></label
           ><label class="check-label"
-            ><input name="available" type="checkbox" /> Open to hackathon
-            teammates</label
+            ><input name="available" type="checkbox" /> Available for Hackathons</label
           ><label
             >Target event domains (comma separated)<input
               name="domains"

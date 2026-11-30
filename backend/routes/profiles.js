@@ -39,10 +39,12 @@ function installProfiles(app, auth) {
       const pagination = page(req.query);
       const projects = await Profile.aggregate([
         { $sort: { updatedAt: -1, _id: -1 } }, { $unwind: { path: '$projects', includeArrayIndex: 'projectIndex' } },
-        { $skip: pagination.skip }, { $limit: pagination.limit },
+        { $skip: pagination.skip }, { $limit: pagination.limit + (req.query.pagination === 'true' ? 1 : 0) },
         { $project: { _id: 0, project: '$projects', builder: { userId: '$userId', profileId: '$_id', fullName: '$fullName' }, id: { $concat: [{ $toString: '$_id' }, ':', { $toString: '$projectIndex' }] } } },
       ]);
-      cacheHeader(req, res).json(projects.map(p => ({ ...p.project, builder: p.builder, id: p.id })));
+      const items = projects.slice(0, pagination.limit).map(p => ({ ...p.project, builder: p.builder, id: p.id }));
+      cacheHeader(req, res).json(req.query.pagination === 'true'
+        ? { items, hasNext: projects.length > pagination.limit } : items);
     }),
   );
   app.post('/api/projects', auth, route(async (req, res) => {

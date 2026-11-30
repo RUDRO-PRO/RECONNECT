@@ -32,6 +32,22 @@ test('bounded discovery, private cache headers, incremental cursors, lazy assets
   await request('/profiles', true, { fullName: 'Uniquename', skills: ['React'] }); assert.equal((await request('/profiles?search=uniquename')).data.length, 1);
   const sync = await request('/social/sync', true); assert.match(sync.headers.get('cache-control'), /no-store/); assert.equal(sync.data.conversations[0].unread, 65);
   assert.equal((await request('/messages', true)).data.length, 1);
+  const Notification = require('../models/Notification');
+  const pendingNotices = [];
+  for (let i = 0; i < 3; i++) {
+    const senderId = new mongoose.Types.ObjectId();
+    const invite = await Invitation.create({ senderId, receiverId: users[0]._id, pairKey: [String(senderId), String(users[0]._id)].sort().join(':'), status: 'pending' });
+    pendingNotices.push(await Notification.create({ senderId, recipientId: users[0]._id, invitationId: invite._id, type: 'invitation' }));
+  }
+  assert.equal((await request('/social/sync', true)).data.pendingIncomingInvitations, 3);
+  await request('/notifications/read', true, { ids: pendingNotices.map(n => String(n._id)) });
+  const readPending = (await request('/social/sync', true)).data;
+  assert.equal(readPending.unreadNotifications, 0);
+  assert.equal(readPending.pendingIncomingInvitations, 3);
+  assert.equal(readPending.unreadNonPendingNotifications, 0);
+  await request(`/notifications/${pendingNotices[0]._id}/respond`, true, { action: 'accept' });
+  await request(`/notifications/${pendingNotices[1]._id}/respond`, true, { action: 'decline' });
+  assert.equal((await request('/social/sync', true)).data.pendingIncomingInvitations, 1);
   const root = `/messages/${users[1]._id}`;
   const latest = await request(root, true); assert.equal(latest.data.length, 30);
   const earliest = latest.data[0], last = latest.data.at(-1);

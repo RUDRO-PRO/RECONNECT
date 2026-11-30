@@ -11,6 +11,7 @@
     }
   },
   "routes": [
+    { "src": "/builders", "dest": "/index.html" },
     {
       "src": "/robots\\.txt",
       "dest": "/robots.txt",

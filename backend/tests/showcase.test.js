@@ -35,6 +35,11 @@ test('public showcase, authenticated append, multiple profile projects, and owne
   assert.equal(second.status, 201); assert.equal(second.data.projects.length, 2);
   assert.equal(await Profile.countDocuments({ userId: users[1]._id }), 0);
   const publicProjects = (await request('/projects?limit=8')).data;
+  const firstPage = (await request('/projects?limit=1&pagination=true')).data;
+  assert.equal(firstPage.items.length, 1); assert.equal(firstPage.hasNext, true);
+  const lastPage = (await request('/projects?limit=1&page=2&pagination=true')).data;
+  assert.equal(lastPage.items.length, 1); assert.equal(lastPage.hasNext, false);
+  assert.equal((await request('/projects?limit=8&pagination=true')).data.hasNext, false);
   assert.equal(publicProjects.length, 2); assert.equal(publicProjects[0].title, 'Second'); assert.equal(publicProjects[0].builder.fullName, 'Publisher');
   assert.equal(publicProjects[0].builder.userId, users[0].id); assert.equal(publicProjects[0].videoUrl, project.videoUrl);
   const edited = await request('/profiles', tokens[0], { fullName: 'Publisher', projects: [{ ...project, title: 'Edited' }] });
