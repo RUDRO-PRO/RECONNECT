@@ -70,7 +70,7 @@
             <span class="sun-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></span
             ><span class="moon-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.5 13A9 9 0 0 1 11 3.5 9 9 0 1 0 20.5 13Z"/></svg></span>
           </button>
-          <button id="open-auth" class="primary auth-cta">Sign In / Sign Up</button>
+          <button id="open-auth" class="primary auth-cta">Sign in</button>
           <div id="account" hidden><button id="messages-toggle" aria-label="Messages" title="Messages"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3h18v14H8l-5 4z"/></svg><span id="messages-unread">0</span></button>
             <button
               id="notifications-toggle"
@@ -144,15 +144,6 @@
       </section>
       <main>
         <section id="discovery" class="section">
-          <form id="search-form" role="search">
-            <input
-              id="search"
-              aria-label="Search Builders"
-              placeholder="Search registered builders by name, skill, or college..."
-              maxlength="100"
-            /><button aria-label="Search builders"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></button>
-          </form>
-
           <div class="section-heading">
             <div>
               <p class="eyebrow">THE BUILDER DIRECTORY</p>
@@ -165,6 +156,15 @@
               </button>
             </div>
           </div>
+          <form id="search-form" role="search">
+            <input
+              id="search"
+              aria-label="Search Builders"
+              placeholder="Search builders by name, skill, or college..."
+              maxlength="100"
+            /><button aria-label="Search builders"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></button>
+          </form>
+
           <div class="filters">
             <label
               >Skill<input

@@ -1722,6 +1722,11 @@ kbd {
 .builder-card .card-footer, .builder-card .card-evidence { position: relative; z-index: 1; }
 .builder-card:focus-within { outline: 2px solid var(--ink); outline-offset: 3px; }
 .builder-card .availability { color: var(--muted); }
+.builder-card .builder-role { font-size: 14px; font-weight: 600; color: var(--ink); margin: 8px 0 4px; }
+.builder-card .builder-institution { font-size: 13px; font-weight: 400; color: var(--muted); margin: 0 0 12px; }
+.builder-card > .tags { gap: 6px; align-items: center; }
+.builder-card > .tags > .tag { padding: 5px 9px; border-radius: 999px; font-size: 12px; font-weight: 500; line-height: 1.4; background: var(--tag-bg); color: var(--ink); border: 1px solid var(--line); }
+.builder-card .connect-note { background: #111111; color: #ffffff; border: 1px solid var(--muted); }
 .dark .builder-card { background: #0a0a0a; border-color: #222222; }
 .dark .builder-card:hover { background: #121212; border-color: #525252; box-shadow: none; }
 .dark .tag { background: #171717; border-color: #262626; color: #e5e5e5; }

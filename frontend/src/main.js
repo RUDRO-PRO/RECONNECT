@@ -613,7 +613,7 @@ async function loadProfiles(append = false) {
     state.directoryLoaded = true;
     renderProfiles();
     $("directory-status").textContent =
-      `${state.profiles.length} builder${state.profiles.length === 1 ? "" : "s"} loaded`;
+      `${state.profiles.length} builder${state.profiles.length === 1 ? "" : "s"} found`;
   } catch (error) {
     if (version !== requestVersion) return;
     state.directoryLoaded = false;
